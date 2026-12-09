@@ -36,6 +36,7 @@ class Service:
         self.model = Ollama(model) if model else None
         self.quiet = False
         self.closed = False
+        self.last_selection = None
     def turn(self, text, sink, event_id=None):
         from doctor_lives.ipseity_local import local_turn
         from doctor_lives.speech_emission import SpeechSinkAck, digest
@@ -45,6 +46,7 @@ class Service:
         with self.lock:
             if self.quiet:
                 raise RuntimeError("Conversation is quiet; resume explicitly")
+            self.last_selection = None
             trial, rule, trace = self.dialogue.propose(text)
             event_id = self.journal.prepare(self.visitor, text, event_id)
             def renderer(subject):
@@ -52,9 +54,11 @@ class Service:
                 if self.model and trace.get("route") == "repair":
                     candidate = self.model.propose(text, rule, subject)
                     if candidate:
+                        self.last_selection = 'model'
                         return candidate
                 if not rule or not rule.strip():
                     raise RuntimeError("No rule speech; silence receipt seam pending")
+                self.last_selection = 'rules'
                 return rule
             def emit(reply, key):
                 # A sink must actually flush or durably record the exact output.
@@ -104,6 +108,8 @@ class Service:
             return {"profile": "hybrid" if self.model else "offline",
                     "model_calls": self.model.calls if self.model else 0,
                     "quiet": self.quiet, "qualification": "unqualified",
+                    "last_selection": self.last_selection,
+                    "last_model_outcome": self.model.last_outcome if self.model else None,
                     "pending_events": self.journal.pending()}
     def close(self):
         with self.lock:

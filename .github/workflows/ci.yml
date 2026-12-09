@@ -42,8 +42,16 @@ jobs:
             if curl -fsS http://127.0.0.1:11434/api/tags >/dev/null; then break; fi
             sleep 1
           done
-          ollama pull qwen2.5:0.5b
+          ollama pull smollm2:135m
       - name: Run real provider and actual hybrid turn
         env:
-          CASSEROLE_REAL_MODEL: qwen2.5:0.5b
+          CASSEROLE_REAL_MODEL: smollm2:135m
         run: python -m unittest discover -s tests -p "test_real_model.py" -v
+      - name: Compare actual SmolLM2 candidates with pinned rules
+        run: python evaluation/probe_135m.py --model smollm2:135m --output evidence/135m-probe.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smollm2-135m-probe
+          path: evidence/135m-probe.json
+          if-no-files-found: warn

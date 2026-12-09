@@ -56,3 +56,24 @@ class RealDonorTests(unittest.TestCase):
                 self.assertEqual(service.dialogue.live.partner.encounters,1)
             finally:
                 service.close()
+
+    def test_deliberation_precedes_real_expression_and_has_one_input(self):
+        from casserole.adapters.native_social import deliberate_reply
+        from doctor_lives.chassis import PretoriusBrainPort
+        from doctor_lives.speech_emission import SpeechSinkAck,digest
+        import uuid
+        with tempfile.TemporaryDirectory() as root:
+            seen=[]
+            event_id=str(uuid.uuid4())
+            def render(subject,decision):
+                self.assertTrue(decision["id"])
+                seen.append("thought")
+                return "An interesting possibility."
+            def sink(line,key):
+                seen.append("speech")
+                return SpeechSinkAck(key,"test-sink",digest(line))
+            line,decision=deliberate_reply(Path(root),event_id,"Suppose a river flowed uphill.",render,sink)
+            self.assertEqual(seen,["thought","speech"])
+            memories=PretoriusBrainPort(Path(root)).brain.store.memories()
+            self.assertEqual(sum(m["source"]=="casserole-communication:"+event_id for m in memories),1)
+            self.assertEqual(sum(m["source"]=="local-emission:casserole-deliberation:"+event_id for m in memories),1)

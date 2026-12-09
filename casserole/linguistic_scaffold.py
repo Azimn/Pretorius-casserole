@@ -49,6 +49,10 @@ def plan(text, rule, subject, history, social, tendency, route):
     stems=STEMS[act]
     recent=history[-6:]
     stem=next((s for s in stems if not any(a.casefold().startswith(s.casefold()) for _,a in recent)),stems[0])
+    frame=subject_frame(text,history,act)
+    explicit=anchored_stem(frame)
+    if explicit:
+        stem=explicit
     example_input, example_reply=EXAMPLES[act]
     lines=["Continue the doctor's unfinished sentence. Write only its remaining words.",
            "Example:", "Visitor: "+example_input,"Doctor: "+example_reply]
@@ -68,7 +72,8 @@ def plan(text, rule, subject, history, social, tendency, route):
     if route!="repair":
         lines.append("Existing response: "+clean_field(rule,180))
     lines.extend(["Visitor: "+clean_field(text,800),"Doctor: "+stem])
-    return {"act":act,"stem":stem,"prompt":"\n".join(lines)}
+    return {"act":act,"stem":stem,"prompt":"\n".join(lines),"frame":frame,
+            "options":options_for(frame,history,tendency)}
 
 def realize(plan, fragment):
     if not isinstance(fragment,str):
@@ -85,3 +90,94 @@ def realize(plan, fragment):
     if len(terms(text))<2:
         raise ValueError("Completion supplies insufficient novel language")
     return combined
+
+# A bounded semantic frame makes the subject and epistemic operation explicit.
+# These are compositional envelopes, not a catalog of evaluation replies.
+def subject_frame(text, history, act):
+    raw=" ".join(text.strip().split())
+    if re.search(r'["“”<>{}\n]',raw) or len(raw)>350:
+        return None
+    if act=="hypothesis":
+        m=re.match(r"^(?:suppose|imagine(?: if)?|what if)\s+([^.!?;]{3,130})[.!?]?",raw,re.I)
+        if m and len(terms(m[1]))>=1:
+            return {"kind":"hypothesis","subject":m[1][0].lower()+m[1][1:]}
+    if act in {"return","opinion","observation"}:
+        patterns={
+            "return":r"(?:return to|back to|subject of|discussion of)\s+([^.!?;]{1,90})[.!?]?$",
+            "opinion":r"(?:your opinion of|what do you think (?:of|about)|how do you feel about)\s+([^.!?;]{1,90})[.!?]?$",
+            "observation":r"(?:thinking about|wondering about|interested in|considering|reading about)\s+([^.!?;]{1,90})[.!?]?$"}
+        m=re.search(patterns[act],raw,re.I)
+        if m and terms(m[1]) and not re.search(r"\b(?:my|our|your|I|you|me|us)\b",m[1],re.I):
+            return {"kind":act,"subject":m[1]}
+    if act=="concern":
+        m=re.match(r"^(?:my|a|our)\s+(friend|colleague|relative|partner|brother|sister)\b",raw,re.I)
+        if m:
+            return {"kind":act,"subject":"your "+m[1].lower()}
+    if act in {"elaboration","disagreement"} and history:
+        # Resolve the referent to the previous actual statement, not a guessed belief.
+        q,a=history[-1]
+        for previous_act in ("hypothesis","opinion","observation","concern","return"):
+            prior=subject_frame(q,(),previous_act)
+            if prior:
+                return {"kind":act,"subject":prior["subject"],"prior_kind":prior["kind"]}
+        if a and len(a)<=200:
+            return {"kind":act,"subject":None}
+    return None
+
+def options_for(frame, history, tendency):
+    if not frame:
+        return []
+    act,s=frame["kind"],frame["subject"]
+    options=[]
+    if act=="concern":
+        options=[f"Has anything changed between you and {s} recently?",
+                 f"Have you had an opportunity to speak frankly with {s}?",
+                 f"I would not presume to know what is troubling {s}."]
+    elif act=="disagreement":
+        options=["We need not agree. What is your objection?",
+                 "I should prefer to hear your reasoning before I change my mind.",
+                 "Possibly. Tell me where you think I have gone wrong."]
+    elif act=="return" and s:
+        options=[f"Quite. What question about {s} shall we settle first?",
+                 f"Very well, let us return to {s}. What do you make of it?",
+                 f"Then we have not quite finished with {s}, have we?"]
+    elif act=="hypothesis" and s:
+        options=[f"If {s}, what else would have to change?",
+                 f"Suppose {s}. Which consequence would you examine first?",
+                 f"If {s}, we ought to distinguish what we assume from what follows."]
+    elif act=="elaboration":
+        if frame.get("prior_kind")=="hypothesis" and s:
+            options=[f"If {s}, what would remain unchanged?",
+                     f"Suppose {s}. Would the consequences be the same everywhere?",
+                     f"If {s}, we should consider the indirect consequences as well."]
+        elif s:
+            options=[f"There is another aspect of {s} worth considering. What would count as evidence?",
+                     f"What follows from that view of {s}, I wonder?",
+                     f"Would you draw a different conclusion about {s}?"]
+        else:
+            options=["There is a further implication, I think. Which part interests you?",
+                     "What would happen if the opposite were true?"]
+    elif act in {"opinion","observation"} and s:
+        options=[f"What interests you most about {s}?",
+                 f"I should like to know what led you to consider {s}.",
+                 f"Is there some particular difficulty with {s} that has occupied you?"]
+    from .composition import repetitive
+    options=[line for line in options if len(line)<=240 and not repetitive(line,history)]
+    # The actual native action tendency affects the order of already lawful acts.
+    if tendency in {"challenge","persist","dominate"} and len(options)>1:
+        options=options[1:]+options[:1]
+    return options
+
+def anchored_stem(frame):
+    if not frame or not frame.get("subject"):
+        return None
+    s=frame["subject"]
+    if frame["kind"]=="hypothesis":
+        return "If "+s+","
+    if frame["kind"]=="opinion":
+        return "As for "+s+", I think"
+    if frame["kind"]=="observation":
+        return "The interesting thing about "+s+" is"
+    if frame["kind"]=="elaboration" and frame.get("prior_kind")=="hypothesis":
+        return "If "+s+", another consequence might be that"
+    return None

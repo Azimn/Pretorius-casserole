@@ -61,6 +61,25 @@ class Ollama:
         models = self.request("/api/tags").get("models", [])
         return next(({"name": m["name"], "digest": m["digest"]} for m in models
                      if m.get("name") == self.model or m.get("model") == self.model), None)
+    def select_expression(self,text,options):
+        """Use native schema-constrained decoding; only actual selected indices count."""
+        self.last_scaffold={**(self.last_scaffold or {}),"mode":"selection"}
+        labels=[str(i+1) for i in range(len(options))]
+        prompt="Choose the most natural reply. Return only the choice.\nVisitor: "+text[:350]+"\n"
+        prompt+="\n".join(label+". "+line for label,line in zip(labels,options))
+        result=self.request("/api/generate",{"model":self.model,"stream":False,
+            "prompt":prompt,"format":{"type":"object","properties":{"choice":{"type":"string","enum":labels}},
+                                        "required":["choice"],"additionalProperties":False},
+            "options":{"num_ctx":2048,"num_predict":24,"temperature":0,"num_gpu":0}})
+        self.last_metrics={k:result[k] for k in ("total_duration","load_duration","prompt_eval_count","prompt_eval_duration","eval_count","eval_duration") if k in result}
+        data=json.loads(result["response"])
+        if not isinstance(data,dict) or set(data)!={"choice"} or data["choice"] not in labels:
+            raise ValueError("Invalid expression selection")
+        line=options[labels.index(data["choice"])]
+        self.last_outcome="validated_selection"
+        self.failures=0
+        return {"text":line,"act":"question" if line.endswith("?") else "observation",
+                "idea":None,"scaffold":self.last_scaffold}
     def propose(self, text, rule, subject, history=(), route="", social=None, tendency=None):
         if monotonic() < self.retry_after:
             self.last_outcome = 'circuit_open'
@@ -105,7 +124,12 @@ class Ollama:
             if social.get("scaffold"):
                 from ..linguistic_scaffold import plan, realize
                 frame=plan(text,rule,subject,history,social,tendency,route)
-                self.last_scaffold={"act":frame["act"],"stem":frame["stem"]}
+                self.last_scaffold={"act":frame["act"],"stem":frame["stem"],"mode":"completion"}
+                options=frame["options"]
+                # Social acts already have their semantic content and form.
+                # The model selects a permitted expression, not an invented motive.
+                if options and frame["act"] in {"concern","disagreement","return"}:
+                    return self.select_expression(text,options)
                 result=self.request("/api/generate",{
                     "model":self.model,"stream":False,"raw":True,
                     "prompt":frame["prompt"],

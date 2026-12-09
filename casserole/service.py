@@ -40,6 +40,7 @@ class Service:
         self.last_feedback = None
         self.last_cognitive_input = None
         self.last_association = None
+        self.last_deliberation = None
     def turn(self, text, sink, event_id=None, *, now=None):
         from doctor_lives.ipseity_local import local_turn
         from doctor_lives.speech_emission import SpeechSinkAck, digest
@@ -54,6 +55,7 @@ class Service:
             self.last_feedback = None
             contribution = None
             self.last_association = None
+            self.last_deliberation = None
             self.last_cognitive_input = self.journal.recent_feedback(self.visitor)
             social = self.dialogue.expression_context(text)
             social["scaffold"]=True
@@ -77,8 +79,11 @@ class Service:
                 except BaseException:
                     self.journal.unknown(event_id)
                     raise
-            def renderer(subject):
+            def renderer(subject,decision=None):
                 nonlocal contribution
+                if decision:
+                    self.last_deliberation={"thought_id":decision["id"],"policy_decision_id":decision["policy_decision_id"],
+                                            "tendency":decision["selected_action"]}
                 # The real subject callback supplies the cognitive context.
                 # Ordinary turns invite a model contribution regardless of rule
                 # coverage. Protected routes retain their authoritative boundary.
@@ -88,7 +93,7 @@ class Service:
                 if self.model and not guarded(trace, text) and not habitual(trace):
                     candidate = self.model.propose(text, rule, subject,
                         history=self.dialogue.visit.history, route=route, social=social,
-                        tendency=(self.last_cognitive_input or {}).get("tendency"))
+                        tendency=(self.last_deliberation or self.last_cognitive_input or {}).get("tendency"))
                     actual = compose(rule, candidate, route)
                     if actual != rule:
                         contribution = candidate
@@ -96,6 +101,15 @@ class Service:
                         return actual
                     if candidate:
                         self.model.last_outcome = 'composition_rejected'
+                    # A failed tiny-model call must not destroy a grounded
+                    # social response already constructed by the host.
+                    if route=="repair":
+                        from .linguistic_scaffold import plan
+                        frame=plan(text,rule,subject,self.dialogue.visit.history,social,
+                                   (self.last_deliberation or self.last_cognitive_input or {}).get("tendency"),route)
+                        if frame["options"]:
+                            self.last_selection="grounded_rules"
+                            return frame["options"][0]
                 return rule
             def emit(reply, key):
                 # A sink must actually flush or durably record the exact output.
@@ -105,7 +119,11 @@ class Service:
                 self.journal.link_speech(event_id,key,reusable_public(trace,text) and contribution is not None)
                 return SpeechSinkAck(key, "casserole-local-sink", digest(reply))
             try:
-                actual = local_turn(self.brain, user_text=text, renderer=renderer, emit=emit)
+                if self.model and not guarded(trace,text) and not habitual(trace):
+                    from .adapters.native_social import deliberate_reply
+                    actual,decision=deliberate_reply(self.brain,event_id,text,renderer,emit)
+                else:
+                    actual = local_turn(self.brain, user_text=text, renderer=renderer, emit=emit)
                 self.dialogue.delivered(trial, rule, actual, text, route)
                 self.journal.committed(event_id,self.dialogue.snapshot())
             except BaseException:
@@ -227,6 +245,7 @@ class Service:
                     "last_feedback": self.last_feedback,
                     "last_cognitive_input": self.last_cognitive_input,
                     "last_association":self.last_association,
+                    "last_deliberation":self.last_deliberation,
                     "last_model_outcome": self.model.last_outcome if self.model else None,
                     "pending_events": self.journal.pending()}
     def close(self):

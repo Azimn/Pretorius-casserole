@@ -75,13 +75,13 @@ class CandidateTests(unittest.TestCase):
 
     def test_scaffold_uses_raw_continuation_and_host_prefix(self):
         model=Ollama("test")
-        with patch.object(model,"request",return_value={"response":"the material would refract moonlight."}) as request:
+        with patch.object(model,"request",return_value={"response":"the glass would refract moonlight."}) as request:
             result=model.propose("Suppose a moon were made of glass.","What is it?","",route="repair",social={"scaffold":True})
         self.assertEqual(request.call_args.args[0],"/api/generate")
         payload=request.call_args.args[1]
         self.assertTrue(payload["raw"])
         self.assertTrue(payload["prompt"].endswith("Doctor: One possibility is that"))
-        self.assertEqual(result["text"],"One possibility is that the material would refract moonlight.")
+        self.assertEqual(result["text"],"One possibility is that the glass would refract moonlight.")
         self.assertEqual(result["scaffold"]["act"],"hypothesis")
 
     def test_false_personal_history_and_role_narration_rejected(self):

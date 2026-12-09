@@ -133,6 +133,8 @@ class Ollama:
                 raise ValueError("Unverified autobiographical or control claim")
             if re.search(r"^(?:doctor|visitor|assistant|user|response|answer|instruction|pretorius)\s*:",reply,re.I) or reply[0] in "{[<":
                 raise ValueError("Invalid speaker or structured response")
+            if re.search(r"\bI['’]ve (?:seen|had|experienced|known|met|visited|done)\b",reply,re.I):
+                raise ValueError("Unverified autobiographical claim")
             if re.search(r"\b(?:the visitor|the user|the assistant|your prompt)\b",reply,re.I):
                 raise ValueError("Third-person dialogue narration")
             if repetitive(reply, history):

@@ -1,5 +1,6 @@
 """Quiesced, checksummed state backups. Never overwrite an existing identity."""
 from pathlib import Path
+from contextlib import closing
 import hashlib
 import json
 import os
@@ -32,7 +33,7 @@ def backup(state, destination):
             target=staging/"state"/rel
             target.parent.mkdir(parents=True,exist_ok=True)
             if src.suffix in {".sqlite3",".db"}:
-                with sqlite3.connect(src.as_uri()+"?mode=ro",uri=True) as old, sqlite3.connect(target) as new:
+                with closing(sqlite3.connect(src.as_uri()+"?mode=ro",uri=True)) as old, closing(sqlite3.connect(target)) as new:
                     old.backup(new)
                     if new.execute("PRAGMA integrity_check").fetchone()!=("ok",):
                         raise RuntimeError("Database integrity failed")

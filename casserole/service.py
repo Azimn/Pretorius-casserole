@@ -15,7 +15,7 @@ class Service:
         self.state = Path(state)
         self.brain = self.state / "brain"
         self.visitor = visitor
-        if not self.brain.exists() and not create:
+        if not (self.brain / "brain.sqlite3").is_file() and not create:
             raise ValueError("No existing character; explicitly use --create")
         self.state.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.lease = sqlite3.connect(self.state / "lease.sqlite3", isolation_level=None,
@@ -88,6 +88,11 @@ class Service:
     def save(self):
         with self.lock:
             return self._port().save()
+    def backup(self, destination):
+        from .recovery import backup
+        with self.lock:
+            self.save()
+            return backup(self.state, destination)
     def sleep(self, ticks=12):
         with self.lock:
             port = self._port()

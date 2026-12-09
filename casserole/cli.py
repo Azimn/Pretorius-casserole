@@ -7,16 +7,32 @@ from .service import Service
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("command", choices=["chat", "doctor", "serve"])
+    p.add_argument("command", choices=["chat", "doctor", "serve", "backup", "restore"])
     p.add_argument("--state", type=Path, default=Path("state"))
     p.add_argument("--donors", type=Path, default=Path(".donors"))
     p.add_argument("--profile", choices=["offline", "legacy", "balanced"], default="offline")
     p.add_argument("--model")
     p.add_argument("--create", action="store_true")
     p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--archive", type=Path)
     args = p.parse_args(argv)
     if args.profile != "offline" and not args.model:
         p.error("Hybrid profile requires --model with installed Ollama name")
+    if args.command == "restore":
+        if not args.archive:
+            p.error("Restore requires --archive")
+        from .recovery import restore
+        print(restore(args.archive,args.state))
+        return 0
+    if args.command == "backup":
+        if not args.archive:
+            p.error("Backup requires --archive")
+        service = Service(args.state,args.donors)
+        try:
+            print(service.backup(args.archive))
+        finally:
+            service.close()
+        return 0
     if args.command == "doctor":
         from doctor_lives.ipseity_local import local_turn
         from .adapters.dialogue_2015 import create_visit

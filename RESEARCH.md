@@ -1,0 +1,23 @@
+# Research decisions, 2026-12-09
+
+Source descriptions and reported metrics are not independently reproduced. The owner provided a broad independent research brief; this implementation uses its applicable principles rather than porting every system.
+
+| Source | Adopt now | Limits / later work |
+|---|---|---|
+| [Retrieve and Refine (Weston, Dinan, Miller, 2018)](https://aclanthology.org/W18-5713/) | Whole dialogue examples as response candidates; constrained refinement | Their learned retriever and generator are not implemented. Investigate training a genuine paraphraser. |
+| [NPCEditor](https://aclanthology.org/L10-1449/) and [Virtual Human Toolkit](https://ict.usc.edu/research/projects/vhtoolkit/) | Statistical exemplar interpretation and authored response library, separate nonverbal channel contract | Current lightweight lexical classifier is not their relevance model. |
+| [Chirpy Cardinal source](https://github.com/stanfordnlp/chirpycardinal), [Stanford architecture](https://sail.stanford.edu/blog/chirpy-cardinal/) | Specialized candidate generators, arbitration, selected-only state updates | No cloud models or complete Chirpy stack. |
+| [Versu](https://emshort.blog/2013/02/26/versu-conversation-implementation/) and [Prom Week](https://promweek.soe.ucsc.edu/about/) | Social state, norms, turn-taking, attention, independent agency | Minimal social mechanics, not full CiF or Praxis. |
+| [Distil NPC](https://github.com/distil-labs/Distil-NPCs) and [270M weights](https://huggingface.co/distil-labs/Distil-NPC-gemma-3-270m) | Shared model and character-specific training concept | Closed-book QA, reported 0.43->0.48 (270M), 0.58->0.61 (1B) judge scores, not human conversation. No weights downloaded. |
+| [Denizen 135M](https://huggingface.co/shani147/Denizen-135M) | Typed host-authorized interaction, compact context | Gated model, use terms restrict game deployment and training from outputs. Inspect before use; no acceptance/download. ~137 MB 4-bit ONNX reported, not total RSS. |
+| [Signal Ghost engineering postmortem](https://engineering.signaldrift.net/) | World authority remains external; fallback, quantization and preference repair | Developer reports 1.5B Q4_K_M minimum tested for own game, ~940 MiB model file. Not our floor. |
+| [FunctionGemma](https://deepmind.google/models/gemma/functiongemma/), [Tiny Garden](https://developers.googleblog.com/on-device-function-calling-in-google-ai-edge-gallery/) | Bounded typed interpretation, training task specialization | 58%->85% Mobile Actions reported; not dialogue. Later classifier candidate. |
+| [TinyStories](https://arxiv.org/abs/2305.07759) | Restricted linguistic training domain | Coherent simple stories do not establish social competence. Stretch 30M-90M renderer later. |
+| [NVIDIA SLM agents](https://research.nvidia.com/labs/lpr/slm-agents/) | Decompose responsibilities and size components to jobs | No larger runtime fallback in V2. |
+| [Snips](https://arxiv.org/abs/1805.10190) | Local intent/slot recognition distinct from application logic | No speech stack implemented. |
+| [DialoGPT](https://github.com/microsoft/DialoGPT), [BlenderBot 90M](https://huggingface.co/docs/transformers/main/model_doc/blenderbot-small), [GODEL](https://www.microsoft.com/en-us/research/project/godel/) | Dialogue-specialist candidate family | Future adapter/benchmarks; no unverified compatibility claims. |
+| [Efficient and Effective Role Player](https://doi.org/10.1145/3711857) and [TRL distillation](https://huggingface.co/docs/trl/en/distillation_trainer) | Offline teacher/student data, filter contradiction, evaluate held-out | Training not executed. Teacher weights or API not needed at runtime. |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp), [LLMUnity](https://github.com/undreamai/LLMUnity), [ONNX Runtime](https://onnxruntime.ai/), [MiniLM](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2), [ParlAI](https://github.com/facebookresearch/ParlAI) | Candidate runtime, embedding and training libraries | Not dependencies yet; measure end-to-end resource cost and integration rights before adoption. |
+
+## Training direction
+Author annotated dialogue examples across social practices, not biography memorization. Each row includes input, act, context, relationship band, intent, allowed facts, response variants and negative examples. Split by encounter, speaker and topic family, not random near-duplicate rows. Teach narrow realization and repair; filter teacher output against source facts and persona, manually review; quantize and measure the deployed checkpoint. Initial corpus is deliberately small and original, not the proposed 50,000 examples. No source models were executed or copied in this research pass.

@@ -1,0 +1,50 @@
+name: V2 character engine
+on:
+  push:
+    branches: [research/conversational-v2]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  core:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m compileall -q casserole evaluation tests
+      - run: python -m unittest discover -s tests -v
+      - run: python -m evaluation.visit --output evidence/offline.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v2-core-${{ matrix.os }}
+          path: evidence/
+  tiny-model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Local CPU model
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          ollama serve >/tmp/ollama.log 2>&1 &
+          for i in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:11434/api/tags >/dev/null; then break; fi
+            sleep 1
+          done
+          ollama pull smollm2:135m
+          ollama list
+      - run: python -m evaluation.visit --model smollm2:135m --output evidence/135m.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v2-135m
+          path: evidence/

@@ -1,9 +1,19 @@
-# Pretorius Casserole
+# Casserole V2: conversational character engine
 
-One artificial individual. Three complementary mechanisms. One first-person continuity.
+An independent research implementation. The former integration is preserved on integration/casserole-v1. V2 does not require Pretorius 1.0, MINIMUS, Pretorius 2015, Ollama, or a cloud service to run its non-neural core. The first character is an authored interpretation of Doctor Pretorius, not a migrated individual or a reproduction of his prior memories. Character state is independent of model weights.
 
-Casserole integrates the Pretorius cognitive brain, Pretorius 2015 rule-based conversational machinery, and a replaceable language model under the [Principle of Unified Subjective Ownership](PRINCIPLE-OF-UNIFIED-SUBJECTIVE-OWNERSHIP.md).
+Python 3.11+; standard-library core. Start from the repository root:
 
-**Current status: unqualified construction candidate.** Actual donor-backed offline interaction and restart passed initial Linux CI. The full design, reciprocal subjective ownership, longitudinal conversation, and release qualification are not complete.
+    python -m casserole --state character.sqlite3 --partner visitor
+    python -m unittest discover -s tests -v
+    python -m evaluation.visit --output evidence.json
 
-Read [RUNNING.md](RUNNING.md) for installation and experimental operation, [DESIGN_SPEC.md](DESIGN_SPEC.md) for the normative requirements, [AGENTS.md](AGENTS.md) for implementation directives and [BUILD_STATUS.md](BUILD_STATUS.md) for exact evidence and remaining gates. The existing donor projects remain unchanged. No release is claimed.
+Optional local model integration (install and run Ollama separately; download once, then run offline):
+
+    ollama pull smollm2:135m
+    python -m casserole --state character.sqlite3 --partner visitor --model smollm2:135m
+    python -m evaluation.visit --model smollm2:135m --output hybrid-evidence.json
+
+Type /tick to advance an idle opportunity, /leave to end the visit, /quit to close the host. Ordinary farewell also ends the visit. Multiple characters and partners can share the SQLite file and one renderer object via the Python API; no inference happens for unattended characters. Engine.step returns a committed output decision, not proof of physical speech or human perception. The CLI prints that decision; external games should own their delivery acknowledgments.
+
+Read DESIGN.md, RESEARCH.md and EVALUATION.md before extending this prototype. Current limits: small seed corpus, shallow intent and topic extraction, limited fact/world API, constrained choice and novel question generation rather than unrestricted paraphrasing, one active engine call at a time, no trained weights, no ASR/TTS, no human quality certification, no measured complete runtime memory floor. No legacy brain or dialogue code is silently used. CI executes deterministic and actual local-model paths; test outcomes must be inspected.

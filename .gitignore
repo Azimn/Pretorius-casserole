@@ -1,7 +1,6 @@
-.venv/
-.donors/
-state/
 __pycache__/
 *.pyc
-*.egg-info/
-.pytest_cache/
+*.sqlite3*
+evidence/
+.venv/
+*.gguf

@@ -7,6 +7,7 @@ from pathlib import Path
 import sqlite3
 from threading import RLock
 from .adapters.dialogue_2015 import Dialogue
+from .journal import Journal
 from .adapters.language_ollama import Ollama
 
 class Service:
@@ -25,11 +26,17 @@ class Service:
             self.lease.close()
             raise
         self.lock = RLock()
-        self.dialogue = Dialogue(Path(donors) / "dialogue", visitor)
+        try:
+            self.dialogue = Dialogue(Path(donors) / "dialogue", visitor)
+            self.journal = Journal(self.state / "integration.sqlite3")
+            self.dialogue.visit.history = self.journal.history(visitor)
+        except BaseException:
+            self.lease.close()
+            raise
         self.model = Ollama(model) if model else None
         self.quiet = False
         self.closed = False
-    def turn(self, text, sink):
+    def turn(self, text, sink, event_id=None):
         from doctor_lives.ipseity_local import local_turn
         from doctor_lives.speech_emission import SpeechSinkAck, digest
         text = text.strip()
@@ -39,6 +46,7 @@ class Service:
             if self.quiet:
                 raise RuntimeError("Conversation is quiet; resume explicitly")
             trial, rule, trace = self.dialogue.propose(text)
+            event_id = self.journal.prepare(self.visitor, text, event_id)
             def renderer(subject):
                 # Only the existing Synthetic Ipseity callback invokes selection.
                 if self.model and trace.get("route") == "repair":
@@ -50,12 +58,21 @@ class Service:
                 return rule
             def emit(reply, key):
                 # A sink must actually flush or durably record the exact output.
+                self.journal.presenting(event_id, reply)
                 sink(reply)
+                self.journal.acknowledged(event_id)
                 return SpeechSinkAck(key, "casserole-local-sink", digest(reply))
-            actual = local_turn(self.brain, user_text=text, renderer=renderer, emit=emit)
-            self.dialogue.delivered(trial, rule, actual, text)
-            return actual
+            try:
+                actual = local_turn(self.brain, user_text=text, renderer=renderer, emit=emit)
+                self.journal.committed(event_id)
+                self.dialogue.delivered(trial, rule, actual, text)
+                return actual
+            except BaseException:
+                self.journal.unknown(event_id)
+                raise
     def _port(self):
+        if self.journal.pending():
+            raise RuntimeError("Unresolved integration event; brain pulse suspended")
         from doctor_lives.chassis import PretoriusBrainPort
         from doctor_lives.local_turn_journal import LocalTurnJournal
         with LocalTurnJournal(self.brain) as journal:
@@ -68,6 +85,9 @@ class Service:
             result = port.heartbeat(1)
             port.save()
             return result
+    def save(self):
+        with self.lock:
+            return self._port().save()
     def sleep(self, ticks=12):
         with self.lock:
             port = self._port()
@@ -78,10 +98,12 @@ class Service:
         with self.lock:
             return {"profile": "hybrid" if self.model else "offline",
                     "model_calls": self.model.calls if self.model else 0,
-                    "quiet": self.quiet, "qualification": "unqualified"}
+                    "quiet": self.quiet, "qualification": "unqualified",
+                    "pending_events": self.journal.pending()}
     def close(self):
         with self.lock:
             if not self.closed:
+                self.journal.close()
                 self.lease.rollback()
                 self.lease.close()
                 self.closed = True

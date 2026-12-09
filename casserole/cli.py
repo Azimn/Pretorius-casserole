@@ -7,12 +7,13 @@ from .service import Service
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("command", choices=["chat", "doctor"])
+    p.add_argument("command", choices=["chat", "doctor", "serve"])
     p.add_argument("--state", type=Path, default=Path("state"))
     p.add_argument("--donors", type=Path, default=Path(".donors"))
     p.add_argument("--profile", choices=["offline", "legacy", "balanced"], default="offline")
     p.add_argument("--model")
     p.add_argument("--create", action="store_true")
+    p.add_argument("--port", type=int, default=8765)
     args = p.parse_args(argv)
     if args.profile != "offline" and not args.model:
         p.error("Hybrid profile requires --model with installed Ollama name")
@@ -29,6 +30,15 @@ def main(argv=None):
         print("Imports available; qualification not established.")
         return 0
     service = Service(args.state, args.donors, model=args.model if args.profile != "offline" else None, create=args.create)
+    if args.command == "serve":
+        from .server import serve
+        try:
+            serve(service, args.port)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            service.close()
+        return 0
     stop = Event()
     def idle():
         while not stop.wait(30):
@@ -55,6 +65,8 @@ def main(argv=None):
                 service.quiet = False
             elif line == "/sleep":
                 service.sleep()
+            elif line == "/save":
+                service.save()
             elif line == "/status":
                 print(service.status())
             elif line:

@@ -83,8 +83,8 @@ class Service:
                 return SpeechSinkAck(key, "casserole-local-sink", digest(reply))
             try:
                 actual = local_turn(self.brain, user_text=text, renderer=renderer, emit=emit)
-                self.journal.committed(event_id)
                 self.dialogue.delivered(trial, rule, actual, text, route)
+                self.journal.committed(event_id)
             except BaseException:
                 self.journal.unknown(event_id)
                 raise

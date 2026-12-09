@@ -28,3 +28,17 @@ class CandidateTests(unittest.TestCase):
         with patch.object(model, "request", return_value={"message":{"content":"Flowers bloom in spring."}}):
             self.assertIsNone(model.propose("What about glass moons?", "What do you mean?", "", route="repair"))
         self.assertEqual(model.last_outcome,"irrelevant_contribution")
+
+    def test_prior_topic_cannot_license_new_topic_reply(self):
+        model = Ollama("test")
+        past=[("What about chance?","Chance can be a curious thing.")]
+        with patch.object(model,"request",return_value={"message":{"content":"The nature of chance is mysterious."}}):
+            self.assertIsNone(model.propose("My friend has been distant lately.","What is it?", "", history=past,route="repair"))
+        self.assertEqual(model.last_outcome,"irrelevant_contribution")
+
+    def test_repeated_model_speech_rejected(self):
+        model=Ollama("test")
+        line="Chance is a curious thing."
+        with patch.object(model,"request",return_value={"message":{"content":line}}):
+            self.assertIsNone(model.propose("Tell me about chance.","What is it?","",history=[("Chance?",line)],route="repair"))
+        self.assertEqual(model.last_outcome,"repeated_contribution")

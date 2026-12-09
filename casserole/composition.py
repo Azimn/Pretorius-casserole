@@ -18,7 +18,7 @@ def affect_context(subject):
 
 def guarded(trace, text):
     from pach_identity_boundary import inspect
-    if inspect(text) or trace.get("boundary_family"):
+    if inspect(text) or trace.get("boundary_family") or trace.get("route") == "social_departure":
         return True
     keys = " ".join([str(trace.get("route", "")), *map(str, trace.get("retrieved") or [])]).lower()
     return any(word in keys for word in ("private", "privacy", "boundary", "refus", "discretion", "archive", "recollection", "loss", "parting", "secret"))
@@ -28,11 +28,37 @@ STOP = set("about after again could doctor evening good have here into just like
 def terms(text):
     return {w.rstrip("s") for w in re.findall(r"[a-z]{4,}",text.casefold()) if w not in STOP}
 
+def normalized(text):
+    return " ".join(re.findall(r"[a-z0-9]+", text.casefold()))
+
+def repetitive(reply, history):
+    candidate = normalized(reply)
+    words = set(candidate.split())
+    for _, previous in history[-8:]:
+        old = normalized(previous)
+        if candidate == old:
+            return True
+        old_words = set(old.split())
+        if len(words) >= 6 and len(old_words) >= 6 and len(words & old_words) / max(1,len(words | old_words)) >= .85:
+            return True
+    return False
+
+def referential_followup(text):
+    # Context is useful for actual ellipsis, not permission to ignore a new topic.
+    return bool(re.fullmatch(r"(?:and |but )?(?:what (?:else|then|next|about that)|why(?: is that| so)?|how so|what do you mean(?: by that)?|what else might follow|tell me more|go on|could you elaborate|i disagree(?: with you)?|i see|indeed)[?.! ]*",text.casefold().strip()))
+
 def relevant(text, reply, history=()):
     current = terms(text)
-    prior = terms(" ".join(q+" "+a for q,a in history[-1:]))
     proposed = terms(reply)
-    return bool(proposed) and (not current or bool(proposed & (current | prior)))
+    if not proposed:
+        return False
+    if current & proposed:
+        return True
+    if referential_followup(text) or not current:
+        prior = terms(" ".join(q+" "+a for q,a in history[-1:]))
+        return not current and not prior or bool(proposed & prior)
+    return False
+
 
 def compose(anchor, contribution, route=""):
     """Preserve delivered procedural anchor; admit a bounded complementary act."""

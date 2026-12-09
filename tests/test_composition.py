@@ -40,3 +40,14 @@ class CompositionTests(unittest.TestCase):
         self.assertEqual(trial.history,[("Glass moon?",actual)])
         self.assertEqual(trial.access_repairs,0)
         self.assertFalse(trial.initiative)
+
+    def test_quality_screen_detects_repetition_and_wrong_departure(self):
+        from evaluation.quality import inspect_visit
+        line="The universe is a vast tapestry of chance and necessity."
+        rows=[{"input":"Chance?","reply":line,"selection":"collaborative"},
+              {"input":"My friend has been distant lately.","reply":line,"selection":"collaborative"},
+              {"input":"I must go for now. Good evening.","reply":"Good evening. Do come in.","selection":"rules"}]
+        result=inspect_visit(rows)
+        self.assertFalse(result["mechanical_gate"])
+        self.assertEqual(result["critical_defects"],3)
+        self.assertEqual(result["human_likeness"],"not_assessed")

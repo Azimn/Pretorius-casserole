@@ -51,10 +51,12 @@ def main():
             service.close()
     summary={"turns":len(rows),"collaborative":sum(r["selection"]=="collaborative" for r in rows),
              "native_feedback":sum((r["feedback"] or {}).get("status")=="processed" for r in rows)}
+    from evaluation.quality import inspect_visit
+    summary["conversation_quality"] = inspect_visit(rows)
     a.output.parent.mkdir(parents=True,exist_ok=True)
     a.output.write_text(json.dumps({"model":identity,"rows":rows,"summary":summary},indent=2,ensure_ascii=False),encoding="utf-8")
     print(json.dumps(summary),flush=True)
-    if summary["collaborative"] < 3 or summary["native_feedback"] < 3:
+    if summary["collaborative"] < 3 or summary["native_feedback"] < 3 or not summary["conversation_quality"]["mechanical_gate"]:
         print("Whole-system reciprocal contribution gate not met",flush=True)
         if not a.diagnostic:
             raise RuntimeError("Whole-system reciprocal contribution gate not met")

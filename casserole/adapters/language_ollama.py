@@ -38,14 +38,21 @@ class Ollama:
         try:
             self.calls += 1
             # The harness owns the typed contract, not the tiny language model.
-            from ..composition import affect_context, relevant
+            from ..composition import affect_context, relevant, repetitive, referential_followup, terms
             context = affect_context(subject)
-            recent = "\n".join("Visitor: "+q[:180]+"\nDoctor: "+a[:240]
-                               for q,a in history[-2:])
+            # Carry the last exchange for genuine follow-ups; a new subject
+            # must not be drowned by the model's own earlier wording.
+            recent = ""
+            if history:
+                previous_q, previous_a = history[-1]
+                if referential_followup(text) or terms(text) & terms(previous_q):
+                    recent = "Visitor: "+previous_q[:180]+"\nDoctor: "+previous_a[:240]
             instruction = ("Continue the conversation as Doctor Pretorius. "
                 "Speak one short, original sentence addressing the visitor's subject. "
-                "Use a relevant observation, opinion or imaginative possibility. "
-                "Do not repeat the proposed response, narrate actions, invent memories "
+                "Respond to what the visitor just said, not the earlier topic. "
+                "Be concrete, conversational and concise, not grand or aphoristic. "
+                "For a personal concern, acknowledge it or ask a relevant question. "
+                "Do not repeat earlier speech or the proposed response, narrate actions, invent memories "
                 "or speak for the visitor. Output only the sentence.")
             prompt = ("Recent dialogue:\n"+recent+"\n" if recent else "") + (
                 "Visitor: "+text[:800]+"\n"+
@@ -71,6 +78,10 @@ class Ollama:
                 raise ValueError("Unverified autobiographical or control claim")
             if re.search(r"^(?:doctor|visitor|assistant|user|response|answer|instruction|pretorius)\s*:",reply,re.I) or reply[0] in "{[<":
                 raise ValueError("Invalid speaker or structured response")
+            if repetitive(reply, history):
+                self.failures = 0
+                self.last_outcome = "repeated_contribution"
+                return None
             if not relevant(text, reply, history):
                 self.failures = 0
                 self.last_outcome = "irrelevant_contribution"
@@ -80,8 +91,12 @@ class Ollama:
             return {"text": reply, "act": "question" if reply.endswith("?") else "observation",
                     "idea": reply}
         except (OSError, ValueError, TypeError, KeyError) as exc:
+            # A linguistically poor answer is not a transport outage.
             self.last_outcome = 'rejected_or_unavailable:' + type(exc).__name__
-            self.failures += 1
-            if self.failures >= 3:
-                self.retry_after = monotonic() + 60
+            if isinstance(exc, OSError):
+                self.failures += 1
+                if self.failures >= 3:
+                    self.retry_after = monotonic() + 60
+            else:
+                self.failures = 0
             return None

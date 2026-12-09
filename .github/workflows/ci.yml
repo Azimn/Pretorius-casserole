@@ -43,15 +43,18 @@ jobs:
             sleep 1
           done
           ollama pull smollm2:135m
+          ollama pull qwen2.5:1.5b
       - name: Run real provider and actual hybrid turn
         env:
           CASSEROLE_REAL_MODEL: smollm2:135m
         run: python -m unittest discover -s tests -p "test_real_model.py" -v
       - name: Run persistent integrated visit with real SmolLM2
-        run: python evaluation/integrated_visit.py --model smollm2:135m --output evidence/integrated-visit.json
+        run: python evaluation/integrated_visit.py --model smollm2:135m --output evidence/135m-integrated-visit.json --diagnostic
+      - name: Qualify same integrated runtime with practical small model
+        run: python evaluation/integrated_visit.py --model qwen2.5:1.5b --output evidence/1.5b-integrated-visit.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: smollm2-integrated-visit
-          path: evidence/integrated-visit.json
+          name: integrated-visit-evidence
+          path: evidence/*-integrated-visit.json
           if-no-files-found: warn

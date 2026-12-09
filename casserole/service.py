@@ -52,6 +52,9 @@ class Service:
             self.last_feedback = None
             contribution = None
             trial, rule, trace = self.dialogue.propose(text)
+            route = trace.get("route", "")
+            if self.model:
+                self.model.last_outcome = "not_invoked"
             event_id = self.journal.prepare(self.visitor, text, event_id)
             def renderer(subject):
                 nonlocal contribution
@@ -64,7 +67,7 @@ class Service:
                 if self.model and not guarded(trace, text):
                     candidate = self.model.propose(text, rule, subject,
                         history=self.dialogue.visit.history, route=trace.get("route", ""))
-                    actual = compose(rule, candidate)
+                    actual = compose(rule, candidate, route)
                     if actual != rule:
                         contribution = candidate
                         self.last_selection = 'collaborative'
@@ -81,7 +84,7 @@ class Service:
             try:
                 actual = local_turn(self.brain, user_text=text, renderer=renderer, emit=emit)
                 self.journal.committed(event_id)
-                self.dialogue.delivered(trial, rule, actual, text)
+                self.dialogue.delivered(trial, rule, actual, text, route)
             except BaseException:
                 self.journal.unknown(event_id)
                 raise

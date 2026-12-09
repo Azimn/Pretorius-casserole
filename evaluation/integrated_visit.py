@@ -22,6 +22,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument("--model",default="smollm2:135m")
     p.add_argument("--output",type=Path,required=True)
+    p.add_argument("--diagnostic",action="store_true",help="Record gate failure without failing this optional model configuration")
     a=p.parse_args()
     identity=Ollama(a.model).identity()
     if not identity or not identity["digest"]:
@@ -53,7 +54,9 @@ def main():
     a.output.parent.mkdir(parents=True,exist_ok=True)
     a.output.write_text(json.dumps({"model":identity,"rows":rows,"summary":summary},indent=2,ensure_ascii=False),encoding="utf-8")
     print(json.dumps(summary),flush=True)
-    if not summary["collaborative"] or not summary["native_feedback"]:
-        raise RuntimeError("Whole-system reciprocal contribution gate not met")
+    if summary["collaborative"] < 3 or summary["native_feedback"] < 3:
+        print("Whole-system reciprocal contribution gate not met",flush=True)
+        if not a.diagnostic:
+            raise RuntimeError("Whole-system reciprocal contribution gate not met")
 if __name__=="__main__":
     main()

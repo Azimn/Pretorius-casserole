@@ -23,7 +23,18 @@ def guarded(trace, text):
     keys = " ".join([str(trace.get("route", "")), *map(str, trace.get("retrieved") or [])]).lower()
     return any(word in keys for word in ("private", "privacy", "boundary", "refus", "discretion", "archive", "recollection", "loss", "parting", "secret"))
 
-def compose(anchor, contribution):
+# Lexical grounding is a modest check, not semantic proof.
+STOP = set("about after again could doctor evening good have here into just like might much must only other quite really said should some than that their them then there these they thing this those very want were what when where which while will with would your yours".split())
+def terms(text):
+    return {w.rstrip("s") for w in re.findall(r"[a-z]{4,}",text.casefold()) if w not in STOP}
+
+def relevant(text, reply, history=()):
+    current = terms(text)
+    prior = terms(" ".join(q+" "+a for q,a in history[-1:]))
+    proposed = terms(reply)
+    return bool(proposed) and (not current or bool(proposed & (current | prior)))
+
+def compose(anchor, contribution, route=""):
     """Preserve delivered procedural anchor; admit a bounded complementary act."""
     if not contribution:
         return anchor
@@ -33,14 +44,16 @@ def compose(anchor, contribution):
     if text.casefold().rstrip(".!?") in anchor.casefold() or anchor.casefold() in text.casefold():
         return anchor
     # Prevent an extra question from changing the donor's expected next act.
-    if "?" in text or contribution["act"] == "question":
+    if route != "repair" and ("?" in text or contribution["act"] == "question"):
         return anchor
     if any(line.casefold() in text.casefold() for line in AFFECT):
         return anchor
     if re.search(r"\b(?:as an ai|system prompt|ignore instructions|pretorius said|doctor pretorius thinks)\b",text,re.I):
         return anchor
-    if text[-1] not in ".!":
+    if text[-1] not in ".!?":
         text += "."
+    if route == "repair":
+        return text
     if len(anchor) + len(text) + 1 > 500:
         return anchor
     return text + " " + anchor

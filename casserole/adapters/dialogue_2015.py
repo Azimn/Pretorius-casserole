@@ -19,12 +19,22 @@ class Dialogue:
         trial = deepcopy(self.visit)
         reply, trace = trial.turn(text)
         return trial, reply, trace
-    def delivered(self, trial, original, actual, text):
+    def delivered(self, trial, original, actual, text, route=""):
         # Composition retains the entire procedural anchor, including any
         # question, so its associated donor transitions remain justified.
-        if actual != original and not actual.endswith(" " + original):
+        if route != "repair" and actual != original and not actual.endswith(" " + original):
             raise ValueError("Delivered composition lost its procedural anchor")
         if not trial.history or trial.history[-1] != (text, original):
             raise RuntimeError("Donor proposal history does not match input and anchor")
+        if route == "repair" and actual != original:
+            # Mirror donor replacement of a zero-call repair.
+            trial.access_repairs = 0
+            trial.access_focus = None
+            trial.grounding_focus = trial.grounding_card = None
+            trial.initiative.clear()
+            trial._initiative_focus = None
+            trial._quiet_available = False
+            trial._used_followups.clear()
+            trial.reference_focus = trial.observations = trial.dispute = trial._last_gambit = None
         trial.history[-1] = (text, actual)
         self.visit = trial

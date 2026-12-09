@@ -12,5 +12,19 @@ class CandidateTests(unittest.TestCase):
 
     def test_invalid_claim_rejected(self):
         model = Ollama("test")
-        with patch.object(model, "request", return_value={"message":{"content":'{"text":"I remember your visit.","act":"answer"}'}}):
+        with patch.object(model, "request", return_value={"message":{"content":"I remember your visit."}}):
             self.assertIsNone(model.propose("hello", "Hello.", ""))
+
+    def test_plain_language_contribution(self):
+        model = Ollama("test")
+        with patch.object(model, "request", return_value={"message":{"content":"Chance often rewards a careful observer."}}) as request:
+            result = model.propose("What do you think about chance?", "What do you mean?", "", route="repair")
+        self.assertEqual(result["text"], "Chance often rewards a careful observer.")
+        self.assertEqual(result["idea"], result["text"])
+        self.assertNotIn("format", request.call_args.args[1])
+
+    def test_unrelated_candidate_rejected(self):
+        model = Ollama("test")
+        with patch.object(model, "request", return_value={"message":{"content":"Flowers bloom in spring."}}):
+            self.assertIsNone(model.propose("What about glass moons?", "What do you mean?", "", route="repair"))
+        self.assertEqual(model.last_outcome,"irrelevant_contribution")

@@ -27,3 +27,16 @@ class CompositionTests(unittest.TestCase):
         trial = SimpleNamespace(history=[("Hello","Good evening.")])
         with self.assertRaises(ValueError):
             dialogue.delivered(trial,"Good evening.","Another reply.","Hello")
+
+    def test_repair_replacement_commits_no_phantom_question(self):
+        anchor = "What brought you here?"
+        candidate = {"text":"A glass moon would scatter light.","act":"observation","idea":"glass moon"}
+        actual = compose(anchor,candidate,"repair")
+        self.assertEqual(actual,candidate["text"])
+        trial = SimpleNamespace(history=[("Glass moon?",anchor)], access_repairs=2,
+                                initiative=["unused"], _used_followups={"unused"})
+        dialogue = Dialogue.__new__(Dialogue)
+        dialogue.delivered(trial,anchor,actual,"Glass moon?","repair")
+        self.assertEqual(trial.history,[("Glass moon?",actual)])
+        self.assertEqual(trial.access_repairs,0)
+        self.assertFalse(trial.initiative)

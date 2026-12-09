@@ -1,0 +1,63 @@
+name: Casserole construction tests
+on:
+  push:
+    branches: [integration/casserole-v1]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pinned-offline:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/setup.py
+      - run: python -m unittest discover -s tests -v
+        env:
+          CASSEROLE_REAL_DONORS: '1'
+      - run: python -m unittest discover -s .donors/dialogue -p "test_*.py"
+      - run: python -m unittest discover -s .donors/brain/tests -p "test_ipseity_local.py"
+      - run: python -m unittest discover -s .donors/brain/tests -p "test_speech_emission.py"
+  real-local-model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/setup.py
+      - name: Start real Ollama and install explicit CI smoke model
+        run: |
+          set -euo pipefail
+          curl -fsSL https://ollama.com/install.sh | sh
+          ollama serve > /tmp/casserole-ollama.log 2>&1 &
+          for i in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:11434/api/tags >/dev/null; then break; fi
+            sleep 1
+          done
+          ollama pull smollm2:135m
+          ollama pull qwen2.5:0.5b
+          ollama pull qwen2.5:1.5b
+      - name: Run real provider and actual hybrid turn
+        env:
+          CASSEROLE_REAL_MODEL: smollm2:135m
+        run: python -m unittest discover -s tests -p "test_real_model.py" -v
+      - name: Run persistent integrated visit with real SmolLM2
+        run: python evaluation/integrated_visit.py --model smollm2:135m --output evidence/135m-integrated-visit.json --diagnostic
+      - name: Screen intermediate model size within the same integrated runtime
+        run: python evaluation/integrated_visit.py --model qwen2.5:0.5b --output evidence/500m-integrated-visit.json --diagnostic
+      - name: Qualify same integrated runtime with practical small model
+        run: python evaluation/integrated_visit.py --model qwen2.5:1.5b --output evidence/1.5b-integrated-visit.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: integrated-visit-evidence
+          path: evidence/*-integrated-visit.json
+          if-no-files-found: warn

@@ -146,6 +146,11 @@ class Service:
                         "tendency":result["selected_action"]}
                 except Exception as exc:
                     self.last_feedback = {"status": "failed", "error": type(exc).__name__}
+            if self.last_deliberation and not (self.last_feedback or {}).get("status")=="processed":
+                try:
+                    self.journal.record_feedback(event_id,decision)
+                except Exception as exc:
+                    self.last_deliberation["carryover_error"]=type(exc).__name__
             return actual
     def poll(self, sink, *, now=None):
         """A real idle social opportunity; no fictitious visitor utterance."""

@@ -99,7 +99,7 @@ def subject_frame(text, history, act):
         return None
     if act=="hypothesis":
         m=re.match(r"^(?:suppose|imagine(?: if)?|what if)\s+([^.!?;]{3,130})[.!?]?",raw,re.I)
-        if m and len(terms(m[1]))>=1:
+        if m and len(terms(m[1]))>=1 and not re.search(r"\b(?:I|me|my|mine|we|our|us|you|your)\b",m[1],re.I):
             return {"kind":"hypothesis","subject":m[1][0].lower()+m[1][1:]}
     if act in {"return","opinion","observation"}:
         patterns={
@@ -135,8 +135,8 @@ def options_for(frame, history, tendency):
                  f"I would not presume to know what is troubling {s}."]
     elif act=="disagreement":
         options=["We need not agree. What is your objection?",
-                 "I should prefer to hear your reasoning before I change my mind.",
-                 "Possibly. Tell me where you think I have gone wrong."]
+                 "I should prefer to hear your objection before I change my mind.",
+                 "Possibly. Where do we differ?"]
     elif act=="return" and s:
         options=[f"Quite. What question about {s} shall we settle first?",
                  f"Very well, let us return to {s}. What do you make of it?",

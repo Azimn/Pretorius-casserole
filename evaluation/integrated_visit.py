@@ -43,14 +43,15 @@ def main():
                     raise RuntimeError("Receipt mismatch")
                 rows.append({"input":text,"reply":reply,"seconds":round(perf_counter()-start,3),
                     "selection":service.last_selection,"outcome":service.model.last_outcome,
-                    "feedback":service.last_feedback,"restart":i==6})
+                    "feedback":service.last_feedback,"cognitive_input":service.last_cognitive_input,"restart":i==6})
                 print(json.dumps(rows[-1],ensure_ascii=False),flush=True)
             history=service.journal.history(service.visitor)
             assert history == [(r["input"],r["reply"]) for r in rows]
         finally:
             service.close()
     summary={"turns":len(rows),"collaborative":sum(r["selection"]=="collaborative" for r in rows),
-             "native_feedback":sum((r["feedback"] or {}).get("status")=="processed" for r in rows)}
+             "native_feedback":sum((r["feedback"] or {}).get("status")=="processed" for r in rows),
+             "cognitive_carryover":sum(bool(r["cognitive_input"]) for r in rows)}
     if __package__:
         from .quality import inspect_visit
     else:

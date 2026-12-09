@@ -42,3 +42,22 @@ class CandidateTests(unittest.TestCase):
         with patch.object(model,"request",return_value={"message":{"content":line}}):
             self.assertIsNone(model.propose("Tell me about chance.","What is it?","",history=[("Chance?",line)],route="repair"))
         self.assertEqual(model.last_outcome,"repeated_contribution")
+
+    def test_contextual_elaboration_after_acknowledgment(self):
+        model=Ollama("test")
+        past=[("Suppose the moon were made of glass.","The moon would scatter sunlight.")]
+        line="The moon might also refract light through its surface."
+        with patch.object(model,"request",return_value={"message":{"content":line}}) as request:
+            result=model.propose("That is an intriguing thought. What else might follow?","What is it?", "",history=past,route="repair",social={"act":"elaboration"},tendency="create")
+        self.assertEqual(result["text"],line)
+        prompt=request.call_args.args[1]["messages"][1]["content"]
+        self.assertIn("scatter sunlight",prompt)
+        self.assertIn("concrete imaginative possibility",prompt)
+        self.assertIn("Develop a new concrete implication",prompt)
+
+    def test_disagreement_is_social_not_subject_change(self):
+        model=Ollama("test")
+        past=[("My friend seems distant.","Your friend may be worried.")]
+        with patch.object(model,"request",return_value={"message":{"content":"What makes you disagree?"}}):
+            result=model.propose("I disagree with you, but perhaps I have misunderstood.","What is it?","",history=past,route="repair",social={"act":"disagreement"})
+        self.assertEqual(result["text"],"What makes you disagree?")

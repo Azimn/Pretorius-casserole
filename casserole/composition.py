@@ -43,9 +43,22 @@ def repetitive(reply, history):
             return True
     return False
 
+def followup_act(text):
+    # Connect clause-level social intent to the previous actual expression.
+    # Do not turn a quoted objection or an explicit new topic into a continuation.
+    if re.search(r'["“”]',text):
+        return None
+    parts = re.split(r"(?<=[.!?])\s+|,\s+(?=(?:but|though|although)\b)",text.strip().casefold())
+    if any(re.fullmatch(r"i (?:disagree(?: with you)?|(?:do not|don't) agree(?: with you)?|think you(?: are|'re) mistaken)[.! ]*",part) for part in parts):
+        return "disagreement"
+    if any(re.fullmatch(r"(?:and |but )?(?:what (?:else(?: might follow| do you think)?|then|next|about that)|why(?: is that| so)?|how so|what do you mean(?: by that)?|tell me more|go on|could you elaborate)[?.! ]*",part) for part in parts):
+        # Other clauses must be short acknowledgments rather than new subjects.
+        if len(parts)==1 or all(len(terms(part)) <= 3 for part in parts):
+            return "elaboration"
+    return None
+
 def referential_followup(text):
-    # Context is useful for actual ellipsis, not permission to ignore a new topic.
-    return bool(re.fullmatch(r"(?:and |but )?(?:what (?:else|then|next|about that)|why(?: is that| so)?|how so|what do you mean(?: by that)?|what else might follow|tell me more|go on|could you elaborate|i disagree(?: with you)?|i see|indeed)[?.! ]*",text.casefold().strip()))
+    return followup_act(text) is not None
 
 def relevant(text, reply, history=()):
     current = terms(text)
@@ -54,10 +67,32 @@ def relevant(text, reply, history=()):
         return False
     if current & proposed:
         return True
-    if referential_followup(text) or not current:
-        prior = terms(" ".join(q+" "+a for q,a in history[-1:]))
-        return not current and not prior or bool(proposed & prior)
+    if history and referential_followup(text):
+        prior = terms(" ".join(history[-1]))
+        if proposed & prior:
+            return True
+        # Disagreement can legitimately be addressed by acknowledging it
+        # or inviting the objection without repeating its subject.
+        if followup_act(text)=="disagreement":
+            return bool(re.search(r"\b(?:disagree|objection|mistaken|dispute|differ|misunderstood|what makes you|which part|where do we)\b",reply,re.I))
+    if not current:
+        return not history or bool(proposed & terms(" ".join(history[-1])))
     return False
+
+# Existing native action tendencies mapped to bounded expression affordances.
+# No independent goals, beliefs, scores or personality state are stored here.
+TENDENCY = {
+    "explore":"Follow a specific implication or ask a genuinely relevant question.",
+    "challenge":"Offer independent judgment; welcome a concrete objection rather than automatically agreeing.",
+    "approach":"Attend to the visitor's concern and make room for their reply.",
+    "cooperate":"Build on the visitor's point, where warranted.",
+    "avoid":"Prefer a brief, civil response; do not force a new topic.",
+    "conceal":"Keep private matters private; prefer a public observation.",
+    "create":"Offer a concrete imaginative possibility without asserting it as fact.",
+    "persist":"Continue a relevant unresolved subject, unless the visitor changes it.",
+    "dominate":"Express a definite position without coercion or ignoring the visitor.",
+    "comply":"Address the legitimate conversational request directly.",
+}
 
 
 def compose(anchor, contribution, route=""):

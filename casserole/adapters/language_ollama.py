@@ -31,15 +31,28 @@ class Ollama:
         models = self.request("/api/tags").get("models", [])
         return next(({"name": m["name"], "digest": m["digest"]} for m in models
                      if m.get("name") == self.model or m.get("model") == self.model), None)
-    def propose(self, text, rule, subject, history=(), route=""):
+    def propose(self, text, rule, subject, history=(), route="", social=None, tendency=None):
         if monotonic() < self.retry_after:
             self.last_outcome = 'circuit_open'
             return None
         try:
             self.calls += 1
             # The harness owns the typed contract, not the tiny language model.
-            from ..composition import affect_context, relevant, repetitive, referential_followup, terms
+            from ..composition import affect_context, relevant, repetitive, referential_followup, terms, TENDENCY
             context = affect_context(subject)
+            social = social or {}
+            act = social.get("act")
+            act_guide = {
+                "elaboration":"Develop a new concrete implication of your previous statement, not a new subject.",
+                "disagreement":"Acknowledge the objection or ask what precisely the visitor disputes; do not assume their reasoning."
+            }.get(act,"")
+            stance = social.get("stance")
+            guides = [act_guide, TENDENCY.get(tendency,"")]
+            if stance:
+                guides.append("Established public disposition, only if relevant: "+stance)
+            examples = social.get("voice_examples") or []
+            if examples:
+                guides.append("Voice reference (do not quote): "+" ".join(examples)[:300])
             # Carry the last exchange for genuine follow-ups; a new subject
             # must not be drowned by the model's own earlier wording.
             recent = ""
@@ -52,6 +65,7 @@ class Ollama:
                 "Respond to what the visitor just said, not the earlier topic. "
                 "Be concrete, conversational and concise, not grand or aphoristic. "
                 "For a personal concern, acknowledge it or ask a relevant question. "
+                "Speak as an independent, wry, reserved scientist, not a generic helpful adviser. "
                 "Do not repeat earlier speech or the proposed response, narrate actions, invent memories "
                 "or speak for the visitor. Output only the sentence.")
             prompt = ("Recent dialogue:\n"+recent+"\n" if recent else "") + (
@@ -59,6 +73,7 @@ class Ollama:
                 ("The first response needs a better answer to the subject.\n" if route=="repair"
                  else "Proposed response: "+rule[:350]+"\n")+
                 ("Current mood: "+" ".join(context)+"\n" if context else "")+
+                (" ".join(x for x in guides if x)+"\n" if any(guides) else "")+
                 "Doctor's new contribution:")
             result = self.request("/api/chat", {
                 "model": self.model, "stream": False,

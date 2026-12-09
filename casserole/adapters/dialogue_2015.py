@@ -38,6 +38,15 @@ class Dialogue:
                     return trial,spoken,{**trace,"route":"social_departure"}
         reply, trace = trial.turn(text)
         return trial, reply, trace
+    def expression_context(self, text):
+        from pach_character import select_cue
+        from ..composition import followup_act
+        act = followup_act(text)
+        cue = select_cue(text)
+        if cue is None and act and self.visit.history:
+            cue = select_cue(" ".join(self.visit.history[-1]))
+        return {"act": act, "stance": cue.stance if cue else None,
+                "voice_examples": list(cue.lines[:2]) if cue else []}
     def delivered(self, trial, original, actual, text, route=""):
         # Composition retains the entire procedural anchor, including any
         # question, so its associated donor transitions remain justified.

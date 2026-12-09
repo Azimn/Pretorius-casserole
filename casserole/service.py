@@ -38,6 +38,7 @@ class Service:
         self.closed = False
         self.last_selection = None
         self.last_feedback = None
+        self.last_cognitive_input = None
     def turn(self, text, sink, event_id=None):
         from doctor_lives.ipseity_local import local_turn
         from doctor_lives.speech_emission import SpeechSinkAck, digest
@@ -51,6 +52,8 @@ class Service:
             self.last_selection = None
             self.last_feedback = None
             contribution = None
+            self.last_cognitive_input = self.journal.recent_feedback(self.visitor)
+            social = self.dialogue.expression_context(text)
             trial, rule, trace = self.dialogue.propose(text)
             route = trace.get("route", "")
             if self.model:
@@ -66,7 +69,8 @@ class Service:
                 self.last_selection = 'rules'
                 if self.model and not guarded(trace, text):
                     candidate = self.model.propose(text, rule, subject,
-                        history=self.dialogue.visit.history, route=trace.get("route", ""))
+                        history=self.dialogue.visit.history, route=route, social=social,
+                        tendency=(self.last_cognitive_input or {}).get("tendency"))
                     actual = compose(rule, candidate, route)
                     if actual != rule:
                         contribution = candidate
@@ -99,8 +103,10 @@ class Service:
                     result = port.brain.think("voluntary",
                         decision_text=reflection(contribution["idea"]))
                     port.save()
+                    self.journal.record_feedback(event_id,result)
                     self.last_feedback = {"status": "processed",
-                        "thought_id": result["id"], "policy_decision_id": result["policy_decision_id"]}
+                        "thought_id": result["id"], "policy_decision_id": result["policy_decision_id"],
+                        "tendency":result["selected_action"]}
                 except Exception as exc:
                     self.last_feedback = {"status": "failed", "error": type(exc).__name__}
             return actual
@@ -140,6 +146,7 @@ class Service:
                     "quiet": self.quiet, "qualification": "unqualified",
                     "last_selection": self.last_selection,
                     "last_feedback": self.last_feedback,
+                    "last_cognitive_input": self.last_cognitive_input,
                     "last_model_outcome": self.model.last_outcome if self.model else None,
                     "pending_events": self.journal.pending()}
     def close(self):

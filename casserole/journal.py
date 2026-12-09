@@ -18,6 +18,27 @@ class Journal:
           created_at TEXT NOT NULL, reply TEXT, reply_hash TEXT,
           status TEXT NOT NULL CHECK(status IN ('prepared','presenting','acknowledged','committed','unknown'))
         )""")
+        self.db.execute("""CREATE TABLE IF NOT EXISTS cognitive_feedback (
+          event_id TEXT PRIMARY KEY REFERENCES turns(event_id),
+          thought_id TEXT NOT NULL, policy_id TEXT NOT NULL, tendency TEXT NOT NULL
+        )""")
+    def record_feedback(self, event_id, result):
+        # Store a receipt to the donor decision, not a second copy of a thought.
+        from .composition import TENDENCY
+        if result["selected_action"] not in TENDENCY:
+            raise ValueError("Unsupported native action tendency")
+        row = self.db.execute("SELECT status FROM turns WHERE event_id=?", (event_id,)).fetchone()
+        if not row or row[0] != "committed":
+            raise RuntimeError("Feedback requires a committed speech event")
+        self.db.execute("INSERT INTO cognitive_feedback VALUES (?,?,?,?)",
+                        (event_id,result["id"],result["policy_decision_id"],result["selected_action"]))
+    def recent_feedback(self, partner):
+        row = self.db.execute("""SELECT f.thought_id,f.policy_id,f.tendency
+            FROM turns t LEFT JOIN cognitive_feedback f ON f.event_id=t.event_id
+            WHERE t.partner=? AND t.status='committed' ORDER BY t.seq DESC LIMIT 1""",(partner,)).fetchone()
+        if row and row[0]:
+            return {"thought_id":row[0],"policy_decision_id":row[1],"tendency":row[2]}
+        return None
     def prepare(self, partner, text, event_id=None):
         event_id = str(uuid.UUID(event_id)) if event_id else str(uuid.uuid4())
         row = self.db.execute("SELECT partner,input_hash,status,reply FROM turns WHERE event_id=?", (event_id,)).fetchone()

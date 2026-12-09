@@ -46,7 +46,7 @@ def main():
                 rows.append({"input":text,"reply":reply,"seconds":round(perf_counter()-start,3),
                     "selection":service.last_selection,"outcome":service.model.last_outcome,
                     "feedback":service.last_feedback,"cognitive_input":service.last_cognitive_input,
-                    "inference":service.model.last_metrics,"restart":i==6})
+                    "inference":service.model.last_metrics,"scaffold":service.model.last_scaffold,"restart":i==6})
                 print(json.dumps(rows[-1],ensure_ascii=False),flush=True)
             history=service.journal.history(service.visitor)
             assert history == [(r["input"],r["reply"]) for r in rows]
@@ -66,6 +66,7 @@ def main():
         "quantization":model_info.get("details",{}).get("quantization_level"),
         "context_limit":2048,"cpu_only":True,
         "median_turn_seconds":round(median(r["seconds"] for r in rows),3),
+        "scaffolded_turns":sum(r["scaffold"] is not None for r in rows),
         "generated_tokens":sum((r["inference"] or {}).get("eval_count",0) for r in rows),
         "model_turns":sum(r["inference"] is not None for r in rows),
         "human_qualification":False,

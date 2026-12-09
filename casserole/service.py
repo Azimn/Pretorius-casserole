@@ -56,11 +56,13 @@ class Service:
             self.last_association = None
             self.last_cognitive_input = self.journal.recent_feedback(self.visitor)
             social = self.dialogue.expression_context(text)
+            social["scaffold"]=True
             trial, rule, trace = self.dialogue.propose(text,now)
             route = trace.get("route", "")
             if self.model:
                 self.model.last_outcome = "not_invoked"
                 self.model.last_metrics = None
+                self.model.last_scaffold = None
             event_id = self.journal.prepare(self.visitor, text, event_id)
             if not rule:
                 from .adapters.native_social import receive_silently

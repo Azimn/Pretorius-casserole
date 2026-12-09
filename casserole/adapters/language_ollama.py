@@ -46,6 +46,7 @@ class Ollama:
         self.calls = 0
         self.last_outcome = None
         self.last_metrics = None
+        self.last_scaffold = None
         self.opener = build_opener(ProxyHandler({}), NoRedirect())
     def request(self, path, data=None):
         request = Request("http://127.0.0.1:11434" + path,
@@ -101,23 +102,39 @@ class Ollama:
                 ("Current mood: "+" ".join(context)+"\n" if context else "")+
                 (" ".join(x for x in guides if x)+"\n" if any(guides) else "")+
                 "Doctor's new contribution:")
-            result = self.request("/api/chat", {
+            if social.get("scaffold"):
+                from ..linguistic_scaffold import plan, realize
+                frame=plan(text,rule,subject,history,social,tendency,route)
+                self.last_scaffold={"act":frame["act"],"stem":frame["stem"]}
+                result=self.request("/api/generate",{
+                    "model":self.model,"stream":False,"raw":True,
+                    "prompt":frame["prompt"],
+                    "options":{"num_ctx":2048,"num_predict":40,"temperature":0.3,
+                               "repeat_penalty":1.05,"num_gpu":0,
+                               "stop":["\n","<|im_end|>","<|endoftext|>"]}})
+                raw=realize(frame,result["response"])
+            else:
+                self.last_scaffold=None
+                result = self.request("/api/chat", {
                 "model": self.model, "stream": False,
                 "options": {"num_ctx": 2048, "num_predict": 64, "temperature": 0.35,
                             "repeat_penalty": 1.12, "num_gpu": 0, "stop": ["\nVisitor:", "\nDoctor:", "\nUser:"]},
                 "messages": [{"role": "system", "content": instruction},
                              {"role": "user", "content": prompt}]})
             self.last_metrics={k:result[k] for k in ("total_duration","load_duration","prompt_eval_count","prompt_eval_duration","eval_count","eval_duration") if k in result}
-            raw = result["message"]["content"]
+            if not social.get("scaffold"):
+                raw = result["message"]["content"]
             reply = speech_candidate(raw)
             if not 8 <= len(reply) <= 240 or any(ord(c) < 32 for c in reply):
                 raise ValueError("Invalid speech length or control characters")
             if reply[-1] not in ".!?":
                 raise ValueError("Incomplete sentence")
-            if re.search(r"\b(?:system prompt|language model|ignore instructions|as an ai|I (?:once|remember|recall|promised|will|shall|was|met|saw|have seen))\b", reply, re.I):
+            if re.search(r"\b(?:system prompt|language model|ignore instructions|as an ai|I (?:once|remember|recall|promised|will|shall|was|met|saw|have (?:seen|had|experienced|known|met|visited|done)|used to|grew up)|(?:my|our) (?:friends?|family|children|parents|wife|husband|colleagues?|childhood|past))\b", reply, re.I):
                 raise ValueError("Unverified autobiographical or control claim")
             if re.search(r"^(?:doctor|visitor|assistant|user|response|answer|instruction|pretorius)\s*:",reply,re.I) or reply[0] in "{[<":
                 raise ValueError("Invalid speaker or structured response")
+            if re.search(r"\b(?:the visitor|the user|the assistant|your prompt)\b",reply,re.I):
+                raise ValueError("Third-person dialogue narration")
             if repetitive(reply, history):
                 self.failures = 0
                 self.last_outcome = "repeated_contribution"
@@ -129,7 +146,7 @@ class Ollama:
             self.failures = 0
             self.last_outcome = "validated_contribution"
             return {"text": reply, "act": "question" if reply.endswith("?") else "observation",
-                    "idea": reply}
+                    "idea": reply, "scaffold":self.last_scaffold}
         except (OSError, ValueError, TypeError, KeyError) as exc:
             # A linguistically poor answer is not a transport outage.
             self.last_outcome = ('rejected_or_unavailable:' + type(exc).__name__ +

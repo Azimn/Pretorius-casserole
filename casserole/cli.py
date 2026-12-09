@@ -60,6 +60,7 @@ def main(argv=None):
         while not stop.wait(30):
             try:
                 service.pulse()
+                service.poll(emit)
             except Exception as exc:
                 print("Heartbeat suspended:", exc, file=sys.stderr)
                 return

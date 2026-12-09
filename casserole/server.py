@@ -10,6 +10,7 @@ import hmac
 import json
 import secrets
 import uuid
+from time import monotonic
 from .journal import hash_text
 
 PAGE = """<!doctype html><html lang="en"><meta charset="utf-8">
@@ -32,7 +33,8 @@ const log=document.querySelector('#history'), status=document.querySelector('#st
 const api=async(path,body)=>{const r=await fetch(path,{method:body===undefined?'GET':'POST',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const x=await r.json();if(!r.ok)throw Error(x.error||'Request failed');return x;};
 function line(who,text){let p=document.createElement('p');p.textContent=who+': '+text;log.appendChild(p);}
 let busy=false;
-document.querySelector('#form').onsubmit=async e=>{e.preventDefault();if(busy)return;const input=document.querySelector('#message'), text=input.value.trim();if(!text)return;busy=true;send.disabled=true;input.value='';line('Visitor',text);try{await api('/v1/events',{event_id:crypto.randomUUID(),text});status.textContent='Considering...';}catch(e){status.textContent=e.message;busy=false;send.disabled=false;}};
+document.querySelector('#message').oninput=e=>{api('/v1/presence',{typing:!!e.target.value.trim()}).catch(()=>{});};
+document.querySelector('#form').onsubmit=async e=>{e.preventDefault();if(busy)return;const input=document.querySelector('#message'), text=input.value.trim();if(!text)return;busy=true;send.disabled=true;input.value='';api('/v1/presence',{typing:false}).catch(()=>{});line('Visitor',text);try{await api('/v1/events',{event_id:crypto.randomUUID(),text});status.textContent='Considering...';}catch(e){status.textContent=e.message;busy=false;send.disabled=false;}};
 let seen=new Set();
 async function poll(){try{const x=await api('/v1/events');if(x.pending&&!seen.has(x.pending.id)){seen.add(x.pending.id);line('Pretorius',x.pending.text);await api('/v1/receipts',{id:x.pending.id,hash:x.pending.hash});}
 if(x.error){status.textContent=x.error;busy=false;send.disabled=false;}
@@ -50,6 +52,8 @@ class Host:
         self.pending = None
         self.acked = False
         self.error = None
+        self.last_client = None
+        self.typing = False
     def submit(self, event_id, text):
         with self.cond:
             if self.busy:
@@ -79,6 +83,7 @@ class Host:
             self.cond.notify_all()
     def public(self):
         with self.cond:
+            self.last_client=monotonic()
             return {"busy":self.busy,"pending":self.pending,"error":self.error}
 
 def serve(service, port=8765):
@@ -124,6 +129,11 @@ def serve(service, port=8765):
                     if set(data)!={"event_id","text"} or not isinstance(data["text"],str) or not 1<=len(data["text"].strip())<=800: raise ValueError("Invalid event")
                     host.submit(str(uuid.UUID(data["event_id"])),data["text"])
                 elif self.path=="/v1/receipts": host.receipt(data)
+                elif self.path=="/v1/presence":
+                    if set(data)!={"typing"} or type(data["typing"]) is not bool: raise ValueError("Invalid presence")
+                    with host.cond:
+                        host.typing=data["typing"]
+                        host.last_client=monotonic()
                 elif self.path=="/v1/control":
                     with host.cond:
                         if host.busy: raise RuntimeError("Turn active")
@@ -141,8 +151,20 @@ def serve(service, port=8765):
         while not stop.wait(30):
             with host.cond:
                 if host.busy: continue
-            try: service.pulse()
-            except Exception: return
+                host.busy=True
+                attached=host.last_client is not None and monotonic()-host.last_client<5 and not host.typing
+            try:
+                service.pulse()
+                if attached:
+                    service.poll(host.sink)
+            except Exception:
+                with host.cond:
+                    host.error="Idle activity suspended; inspect local status."
+                return
+            finally:
+                with host.cond:
+                    host.busy=False
+                    host.pending=None
     server=ThreadingHTTPServer(("127.0.0.1",port),Handler)
     worker=Thread(target=idle)
     worker.start()

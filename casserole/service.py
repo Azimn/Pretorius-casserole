@@ -29,7 +29,7 @@ class Service:
         try:
             self.dialogue = Dialogue(Path(donors) / "dialogue", visitor)
             self.journal = Journal(self.state / "integration.sqlite3")
-            self.dialogue.visit.history = self.journal.history(visitor)
+            self.dialogue.restore(self.journal.history(visitor),self.journal.social_checkpoint(visitor))
         except BaseException:
             self.lease.close()
             raise
@@ -39,7 +39,7 @@ class Service:
         self.last_selection = None
         self.last_feedback = None
         self.last_cognitive_input = None
-    def turn(self, text, sink, event_id=None):
+    def turn(self, text, sink, event_id=None, *, now=None):
         from doctor_lives.ipseity_local import local_turn
         from doctor_lives.speech_emission import SpeechSinkAck, digest
         text = text.strip()
@@ -48,17 +48,30 @@ class Service:
         with self.lock:
             if self.quiet:
                 raise RuntimeError("Conversation is quiet; resume explicitly")
-            from .composition import compose, guarded
+            from .composition import compose, guarded, habitual
             self.last_selection = None
             self.last_feedback = None
             contribution = None
             self.last_cognitive_input = self.journal.recent_feedback(self.visitor)
             social = self.dialogue.expression_context(text)
-            trial, rule, trace = self.dialogue.propose(text)
+            trial, rule, trace = self.dialogue.propose(text,now)
             route = trace.get("route", "")
             if self.model:
                 self.model.last_outcome = "not_invoked"
             event_id = self.journal.prepare(self.visitor, text, event_id)
+            if not rule:
+                from .adapters.native_social import receive_silently
+                try:
+                    receive_silently(self.brain,text,event_id,self.visitor)
+                    self.journal.presenting(event_id,"")
+                    self.journal.acknowledged(event_id)
+                    self.dialogue.delivered(trial,rule,"",text,route)
+                    self.journal.committed(event_id,self.dialogue.snapshot())
+                    self.last_selection="silence"
+                    return ""
+                except BaseException:
+                    self.journal.unknown(event_id)
+                    raise
             def renderer(subject):
                 nonlocal contribution
                 # The real subject callback supplies the cognitive context.
@@ -67,7 +80,7 @@ class Service:
                 if not rule or not rule.strip():
                     raise RuntimeError("No rule speech; silence receipt seam pending")
                 self.last_selection = 'rules'
-                if self.model and not guarded(trace, text):
+                if self.model and not guarded(trace, text) and not habitual(trace):
                     candidate = self.model.propose(text, rule, subject,
                         history=self.dialogue.visit.history, route=route, social=social,
                         tendency=(self.last_cognitive_input or {}).get("tendency"))
@@ -88,7 +101,7 @@ class Service:
             try:
                 actual = local_turn(self.brain, user_text=text, renderer=renderer, emit=emit)
                 self.dialogue.delivered(trial, rule, actual, text, route)
-                self.journal.committed(event_id)
+                self.journal.committed(event_id,self.dialogue.snapshot())
             except BaseException:
                 self.journal.unknown(event_id)
                 raise
@@ -110,6 +123,44 @@ class Service:
                 except Exception as exc:
                     self.last_feedback = {"status": "failed", "error": type(exc).__name__}
             return actual
+    def poll(self, sink, *, now=None):
+        """A real idle social opportunity; no fictitious visitor utterance."""
+        from time import monotonic
+        from doctor_lives.speech_emission import SpeechSinkAck, digest
+        from .adapters.native_social import unsolicited
+        with self.lock:
+            if self.quiet:
+                return None
+            if self.journal.pending():
+                raise RuntimeError("Unresolved event blocks initiative")
+            proposal=self.dialogue.propose_idle(monotonic() if now is None else now)
+            if proposal is None:
+                return None
+            trial,line,trace=proposal
+            event_id=self.journal.prepare(self.visitor,"")
+            def emit(reply,key):
+                self.journal.presenting(event_id,reply)
+                sink(reply)
+                self.journal.acknowledged(event_id)
+                return SpeechSinkAck(key,"casserole-idle-sink",digest(reply))
+            try:
+                decision=unsolicited(self.brain,event_id,line,emit)
+                self.dialogue.delivered(trial,line,line,"",trace.get("route",""))
+                self.journal.committed(event_id,self.dialogue.snapshot())
+                self.journal.record_feedback(event_id,decision)
+                self.last_selection="initiative"
+                return line
+            except BaseException:
+                self.journal.unknown(event_id)
+                raise
+    def body_signal(self, raw, *, host_authorized=False):
+        """Only a trusted host-supplied reading; not model-generated gestures."""
+        from doctor_lives.organs import CorpusOrgan
+        with self.lock:
+            port=self._port()
+            receipt=CorpusOrgan(port).acquire_body_signal(raw,host_authorized=host_authorized)
+            port.save()
+            return receipt
     def _port(self):
         if self.journal.pending():
             raise RuntimeError("Unresolved integration event; brain pulse suspended")
@@ -143,7 +194,8 @@ class Service:
         with self.lock:
             return {"profile": "hybrid" if self.model else "offline",
                     "model_calls": self.model.calls if self.model else 0,
-                    "quiet": self.quiet, "qualification": "unqualified",
+                    "quiet": self.quiet, "social_quiet":self.dialogue.live.quiet,
+                    "social_active":self.dialogue.live.active,"qualification": "unqualified",
                     "last_selection": self.last_selection,
                     "last_feedback": self.last_feedback,
                     "last_cognitive_input": self.last_cognitive_input,

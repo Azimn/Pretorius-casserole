@@ -16,6 +16,16 @@ AFFECT = (
 def affect_context(subject):
     return [line for line in AFFECT if line in subject][:3]
 
+def habitual(trace):
+    # Successful ordinary social moves can remain quick and familiar.
+    # A partial rule response or genuine deliberative subject still uses generation.
+    route=trace.get("route","")
+    if trace.get("unhandled") or trace.get("reaction_partial"):
+        return False
+    return route in {"habit","authored_social","social_departure","social_silence",
+                     "yield_floor","partner_inquiry","partner_inquiry_followup",
+                     "partner_inquiry_close","partner_correction","visitor_identity_probe"}
+
 def guarded(trace, text):
     from pach_identity_boundary import inspect
     if inspect(text) or trace.get("boundary_family") or trace.get("route") == "social_departure":

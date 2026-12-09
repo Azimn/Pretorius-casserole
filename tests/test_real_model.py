@@ -19,14 +19,18 @@ class RealModelTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as path:
             service=Service(Path(path),Path(".donors"),model=model,create=True)
             try:
-                # A successful procedural route must still involve the model.
+                # Familiar courtesy does not need deliberative generation.
                 text="Good evening."
                 _,_,trace=service.dialogue.propose(text)
                 self.assertNotEqual(trace.get("route"),"repair")
                 delivered=[]
                 reply=service.turn(text,delivered.append)
                 self.assertEqual(delivered,[reply])
-                self.assertEqual(service.model.calls,1)
+                self.assertEqual(service.model.calls,0)
+                delivered.clear()
+                reply=service.turn("Suppose the moon were made of glass. What would change?",delivered.append)
+                self.assertEqual(delivered,[reply])
+                self.assertGreaterEqual(service.model.calls,1)
                 print(json.dumps({"model":identity,"direct_inference":True,"integrated_model_requests":service.model.calls,"reply":reply,"model_failures":service.model.failures,"selection":service.last_selection,"feedback":service.last_feedback}))
             finally:
                 service.close()

@@ -23,3 +23,36 @@ class RealDonorTests(unittest.TestCase):
                 self.assertTrue(service.turn("May I sit down?", output.append))
             finally:
                 service.close()
+
+    def test_live_silence_initiative_and_restart(self):
+        from doctor_lives.chassis import PretoriusBrainPort
+        with tempfile.TemporaryDirectory() as root:
+            state=Path(root)
+            output=[]
+            service=Service(state,Path(".donors"),create=True)
+            try:
+                service.turn("Good evening.",output.append,now=0)
+                service.turn("May I sit down?",output.append,now=1)
+                before=len(output)
+                self.assertEqual(service.turn("Quite.",output.append,now=2),"")
+                self.assertEqual(len(output),before)
+                self.assertEqual(service.last_selection,"silence")
+                self.assertIsNone(service.poll(output.append,now=10))
+                line=service.poll(output.append,now=100)
+                self.assertTrue(line)
+                self.assertEqual(output[-1],line)
+                self.assertEqual(service.journal.history(service.visitor)[-1],("",line))
+                memories=PretoriusBrainPort(state/"brain").brain.store.memories()
+                self.assertTrue(any(m["source"].startswith("casserole-silence:") for m in memories))
+                self.assertTrue(any(m["source"].startswith("local-emission:casserole-initiative:") for m in memories))
+                self.assertFalse(any(m["source"].startswith("casserole-silence:") and m["kind"]=="confirmed_written_utterance" for m in memories))
+            finally:
+                service.close()
+            service=Service(state,Path(".donors"))
+            try:
+                self.assertEqual(service.dialogue.live.idle_stage,1)
+                self.assertTrue(service.dialogue.live.active)
+                self.assertTrue(service.dialogue.live.visit._gambits_used)
+                self.assertEqual(service.dialogue.live.partner.encounters,1)
+            finally:
+                service.close()

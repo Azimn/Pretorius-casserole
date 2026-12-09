@@ -78,7 +78,7 @@ class Ollama:
             result = self.request("/api/chat", {
                 "model": self.model, "stream": False,
                 "options": {"num_ctx": 2048, "num_predict": 64, "temperature": 0.35,
-                            "num_gpu": 0, "stop": ["\nVisitor:", "\nDoctor:", "\nUser:"]},
+                            "repeat_penalty": 1.12, "num_gpu": 0, "stop": ["\nVisitor:", "\nDoctor:", "\nUser:"]},
                 "messages": [{"role": "system", "content": instruction},
                              {"role": "user", "content": prompt}]})
             raw = result["message"]["content"]
@@ -107,7 +107,8 @@ class Ollama:
                     "idea": reply}
         except (OSError, ValueError, TypeError, KeyError) as exc:
             # A linguistically poor answer is not a transport outage.
-            self.last_outcome = 'rejected_or_unavailable:' + type(exc).__name__
+            self.last_outcome = ('rejected_or_unavailable:' + type(exc).__name__ +
+                                 (":"+str(exc) if isinstance(exc,ValueError) else ""))
             if isinstance(exc, OSError):
                 self.failures += 1
                 if self.failures >= 3:

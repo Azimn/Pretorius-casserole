@@ -22,6 +22,18 @@ class Journal:
           event_id TEXT PRIMARY KEY REFERENCES turns(event_id),
           thought_id TEXT NOT NULL, policy_id TEXT NOT NULL, tendency TEXT NOT NULL
         )""")
+        self.db.execute("""CREATE TABLE IF NOT EXISTS social_checkpoints (
+          partner TEXT PRIMARY KEY, event_id TEXT NOT NULL REFERENCES turns(event_id),
+          content TEXT NOT NULL, checksum TEXT NOT NULL
+        )""")
+    def social_checkpoint(self, partner):
+        import json
+        row=self.db.execute("SELECT content,checksum FROM social_checkpoints WHERE partner=?",(partner,)).fetchone()
+        if not row:
+            return None
+        if hash_text(row[0])!=row[1]:
+            raise RuntimeError("Social checkpoint integrity mismatch")
+        return json.loads(row[0])
     def record_feedback(self, event_id, result):
         # Store a receipt to the donor decision, not a second copy of a thought.
         from .composition import TENDENCY
@@ -55,8 +67,20 @@ class Journal:
         self._advance(event_id,"prepared","presenting",reply)
     def acknowledged(self, event_id):
         self._advance(event_id,"presenting","acknowledged")
-    def committed(self, event_id):
-        self._advance(event_id,"acknowledged","committed")
+    def committed(self, event_id, social=None):
+        import json
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            self._advance(event_id,"acknowledged","committed")
+            if social is not None:
+                partner=self.db.execute("SELECT partner FROM turns WHERE event_id=?",(event_id,)).fetchone()[0]
+                content=json.dumps(social,sort_keys=True,separators=(",",":"))
+                self.db.execute("INSERT OR REPLACE INTO social_checkpoints VALUES (?,?,?,?)",
+                                (partner,event_id,content,hash_text(content)))
+            self.db.execute("COMMIT")
+        except BaseException:
+            self.db.execute("ROLLBACK")
+            raise
     def unknown(self, event_id):
         self.db.execute("UPDATE turns SET status='unknown' WHERE event_id=? AND status!='committed'", (event_id,))
     def _advance(self, key, old, new, reply=None):

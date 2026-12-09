@@ -39,7 +39,7 @@ def main():
                 emitted=[]
                 start=perf_counter()
                 reply=service.turn(text,emitted.append)
-                if emitted != [reply]:
+                if emitted != ([reply] if reply else []):
                     raise RuntimeError("Receipt mismatch")
                 rows.append({"input":text,"reply":reply,"seconds":round(perf_counter()-start,3),
                     "selection":service.last_selection,"outcome":service.model.last_outcome,

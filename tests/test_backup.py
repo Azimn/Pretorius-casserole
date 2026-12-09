@@ -14,6 +14,7 @@ class BackupTests(unittest.TestCase):
             with closing(sqlite3.connect(state/"brain/brain.sqlite3")) as db:
                 db.execute("CREATE TABLE test (value TEXT)")
                 db.execute("INSERT INTO test VALUES ('original')")
+                db.commit()
             archive=backup(state,root/"archive")
             restored=restore(archive,root/"restored")
             with closing(sqlite3.connect(restored/"brain/brain.sqlite3")) as db:

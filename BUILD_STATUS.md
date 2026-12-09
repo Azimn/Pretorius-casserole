@@ -1,28 +1,20 @@
-# Build status: Casserole V1.0
+# Casserole V1.0 execution ledger
 
-Date: 2026-12-08. Status: design committed; implementation not started. No integrated runtime or qualification results are claimed.
+2026-12-08: construction started on integration/casserole-v1. **UNQUALIFIED.**
+The design remains normative. Do not merge or tag as release.
 
-Normative source: [DESIGN_SPEC.md](DESIGN_SPEC.md), particularly sections 10–12. Follow [AGENTS.md](AGENTS.md). This is one delivery checklist, not an incremental release plan.
-
-| Step | Status | Evidence / next action |
+| Step | State | Evidence / remaining work |
 |---|---|---|
-| 1. Lock and verify donor sources | NOT STARTED | Resolve certified V1.0 commit; pin 2015 main and model; verify licenses and baseline tests. |
-| 2. Complete package and installation skeleton | NOT STARTED | Full dependency and contract inventory. |
-| 3. Real brain adapter | NOT STARTED | Verify subject admission, expression receipts, persistence. |
-| 4. Real 2015 adapter | NOT STARTED | Transactional proposal/commit; one identity/relationship authority. |
-| 5. Real LLM adapter | NOT STARTED | Local provider, schema, bounded creativity, failure controls. |
-| 6. Complete integrated life and interaction loop | NOT STARTED | Reciprocal influence, USO, all profiles, scheduler. |
-| 7. Persistence and recovery | NOT STARTED | Journal, receipts, recovery and backups. |
-| 8. Complete operator experience | NOT STARTED | CLI, browser, local API, install and documentation. |
-| 9. Full test and benchmark suite | NOT STARTED | All comparison arms, fault suite and rubric. |
-| 10. Whole-system execution and repair | NOT STARTED | Actual conversations, returns, hardware, failures. |
-| 11. Release qualification and merge | NOT STARTED | Evidence review and gates. |
+| 1 | Partial | Exact historical brain PR 109 head, dialogue main and transitive Ipseity pinned. PR 109 merge verified; subsequent release evidence conflicts, so certification provisional. License files absent at donor roots. No donor suite execution in this environment. |
+| 2 | Partial | Python package, installation scripts and dependency checkouts present; dependency wheel hashes and config schemas pending. |
+| 3 | Partial | Actual donor local_turn, subject access, speech receipts, heartbeat and sleep wired. Internal idea admission and independent relationship projection not wired. |
+| 4 | Partial | Actual RecollectionVisit cloned before proposal; only delivered rule path commits trial. Divergent output resets procedural state and retains actual history; input-only state seam, idle and persistence not finished. |
+| 5 | Partial | Real loopback Ollama structured candidate, bounded request, circuit breaker. Only repair routes currently invoke model; authorized brain content withheld from model pending privacy policy. Model digest not locked, real inference not run. |
+| 6 | Partial | One local service and CLI, serialized turns, heartbeat; reciprocal ownership, idle initiative, silence and mode switching pending. |
+| 7 | Partial | Reuse donor speech and ingress journals, SQLite session lease; integration event journal, backup, unknown recovery controls and portable state not complete. |
+| 8 | Partial | CLI and installer; browser/HTTP, config and full clean install pending. |
+| 9 | Partial | Unit controls and real donor smoke test; GitHub CI configured; no actual results yet. |
+| 10 | Not run | Full real-model, 100 visitor, longitudinal, hardware, fault tests remain. |
+| 11 | Blocked | No release qualification. |
 
-## Resumption record
-
-- Design baseline committed: 4abe487da01a1e4fcade1971822f07451baea06d.
-- Confirmed source seams: The-Doctor-Lives PretoriusBrainPort; Pretorius 2015 RecollectionVisit and LiveConversation.
-- Open evidence gaps: exact certified V1.0 SHA, donor licenses, safe subjective admission and idempotency interfaces, real model performance, hardware and human evaluation.
-- Next action: create integration/casserole-v1 from current main, resolve source locks and run original donor suites. Record exact commands, revisions, artifacts, failure and remediation here. Continue the complete build without unrelated project work.
-
-For each executed step add date, commit, command, exit status, evidence path, remaining defects and next action. Do not mark complete without actual evidence.
+Commands: python scripts/setup.py; python -m casserole doctor; python -m casserole chat --create --profile offline; python -m unittest discover -s tests -v. Run with CASSEROLE_REAL_DONORS=1 for offline donor test. Git clone from this execution container failed DNS resolution. GitHub connector reads and writes work; CI is the execution route. No test counts claimed. Next: verify CI, fix failures, implement safe subjective admission and transactional live social state, then finish host, persistence and whole-system tests. No donor repository changes.

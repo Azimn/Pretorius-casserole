@@ -13,9 +13,9 @@ def create_visit(root: Path, visitor: str):
 
 class Dialogue:
     def __init__(self, root, visitor):
-        from pach_live_conversation import LiveConversation
         self.root, self.visitor = root, visitor
         self.visit = create_visit(root, visitor)
+        from pach_live_conversation import LiveConversation
         self.live = LiveConversation(self.visit)
         self._pending_live = None
     def propose(self, text, now=None):

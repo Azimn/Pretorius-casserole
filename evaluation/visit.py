@@ -21,9 +21,15 @@ VISIT=[
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--model")
+    p.add_argument("--dialogue-model")
+    p.add_argument("--architecture",choices=["blenderbot","dialogpt"])
     p.add_argument("--output",type=Path,required=True)
     a=p.parse_args()
-    renderer=OllamaRenderer(a.model) if a.model else None
+    if a.model and a.dialogue_model: p.error("select one renderer")
+    if a.dialogue_model:
+        from casserole.dialogue_models import DialogueRenderer
+        renderer=DialogueRenderer(a.dialogue_model,a.architecture)
+    else: renderer=OllamaRenderer(a.model) if a.model else None
     rows=[]
     with tempfile.TemporaryDirectory() as tmp:
         path=Path(tmp)/"state.sqlite3"
@@ -43,10 +49,11 @@ def main():
             assert engine.store.social("pretorius","visitor").encounters==2
         finally:engine.close()
     counts={mode:sum(r["mode"]==mode for r in rows) for mode in ("direct","retrieved","refined","original","silence")}
-    summary={"model":a.model,"turns":len(rows),"modes":counts,
+    summary={"model":a.model or a.architecture,"turns":len(rows),"modes":counts,
              "inference_attempts":sum(r["model_attempted"] for r in rows),
              "inference_errors":sum(bool(r["model_error"]) for r in rows),
              "generated_tokens":sum((r["metrics"] or {}).get("eval_count",0) for r in rows),
+             "scored_candidates":sum((r["metrics"] or {}).get("scored_candidates",0) for r in rows),
              "median_seconds":statistics.median(r["seconds"] for r in rows if r["seconds"] is not None),
              "human_qualification":"not_assessed","total_runtime_peak_ram":None}
     a.output.parent.mkdir(parents=True,exist_ok=True)

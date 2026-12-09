@@ -6,8 +6,16 @@ def main():
     p.add_argument("--character",default="pretorius")
     p.add_argument("--partner",default="visitor")
     p.add_argument("--model")
+    p.add_argument("--dialogue-model",help="local model directory")
+    p.add_argument("--architecture",choices=["blenderbot","dialogpt"])
     a=p.parse_args()
-    engine=Engine(a.state,OllamaRenderer(a.model) if a.model else None)
+    if a.model and a.dialogue_model: p.error("select one renderer")
+    if a.dialogue_model and not a.architecture: p.error("--architecture required")
+    if a.dialogue_model:
+        from .dialogue_models import DialogueRenderer
+        renderer=DialogueRenderer(a.dialogue_model,a.architecture)
+    else: renderer=OllamaRenderer(a.model) if a.model else None
+    engine=Engine(a.state,renderer)
     tick=engine.store.social(a.character,a.partner).last_tick
     try:
         while True:

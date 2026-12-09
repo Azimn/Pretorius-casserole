@@ -48,3 +48,38 @@ jobs:
         with:
           name: v2-135m
           path: evidence/
+  dialogue-specialists:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - architecture: blenderbot
+            checkpoint: facebook/blenderbot-90M
+          - architecture: dialogpt
+            checkpoint: microsoft/DialoGPT-small
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install optional CPU backend
+        run: |
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install 'transformers>=4.48,<5' huggingface_hub
+      - name: Download checkpoint once
+        env:
+          CHECKPOINT: ${{ matrix.checkpoint }}
+        run: |
+          python -c "from huggingface_hub import snapshot_download; import os; snapshot_download(repo_id=os.environ['CHECKPOINT'],local_dir='local-model',allow_patterns=['*.json','*.txt','*.safetensors','pytorch_model.bin','*.model'])"
+      - name: Execute shared V2 runtime offline
+        env:
+          HF_HUB_OFFLINE: '1'
+          TRANSFORMERS_OFFLINE: '1'
+        run: python -m evaluation.visit --dialogue-model local-model --architecture ${{ matrix.architecture }} --output evidence/visit.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v2-${{ matrix.architecture }}
+          path: evidence/

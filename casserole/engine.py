@@ -51,6 +51,8 @@ class Engine:
         # Hard social obligations outrank unrelated lexical matches.
         if a.act=="quiet":
             add("quiet","quiet","silence",(),100,"social:release")
+        if a.act=="interrupt":
+            add("interrupt","interrupt","silence",(),100,"social:floor-yield")
         if a.act=="ack" and not s.open_question:
             add("ack","ack","silence",(),95,"social:acknowledgment")
         if a.act in {"greet","courtesy","farewell","thanks"}:
@@ -70,9 +72,9 @@ class Engine:
             add("return_topic","return","retrieved",(f"Quite. Let us return to {topic}.",f"What question about {topic} remains unsettled?"),63,"social:topic-return",True)
         if a.act=="elaborate" and topic:
             add("elaboration_topic","elaborate","retrieved",(f"What would count as evidence concerning {topic}?",f"Would you draw the same conclusion about {topic} under different circumstances?"),59,"social:elaboration",True)
-        if a.act=="disclosure" and topic:
+        if a.act=="disclosure" and topic and not re.search(r"\b(?:my|your|our|me|you)\b",topic,re.I):
             # Reuse an actual subject only in a neutral invitation, not as a claimed fact.
-            add("disclosure_topic","disclosure","retrieved",(f"What interests you most about {topic}?",f"Tell me a little more about {topic}."),48,"social:interest",True)
+            add("disclosure_topic","disclosure","retrieved",(f"What interests you most about {topic}?",f"Tell me a little more about {topic}."),63,"social:interest",True)
         if a.act=="opinion" and topic and not any(x.id in {"science","imagination","music","chance","books"} for x in result):
             add("opinion_gap","opinion","retrieved",(f"What aspect of {topic} interests you?",f"What is your own view of {topic}?"),42,"social:uncertainty",True)
         if not result:
@@ -130,7 +132,7 @@ class Engine:
                     s.encounters+=1
                     s.quiet=False
                     s.fatigue=0
-                if s.quiet and a.act not in {"quiet","ack","farewell"}: s.quiet=False
+                if s.quiet and a.act not in {"quiet","interrupt","ack","farewell"}: s.quiet=False
                 candidates=self._candidates(character,partner,text,a,s,history)
                 choice=self._rank(candidates,s,history)
                 reply,mode,attempt,error,metrics=self._realize(choice,text,a,s,history)
@@ -142,8 +144,12 @@ class Engine:
                     s.trust=max(-3,s.trust-1)
                 elif a.act!="ack": s.irritation=max(0,s.irritation-1)
                 if a.act=="farewell": s.active=False; s.quiet=True
-                elif a.act=="quiet": s.quiet=True
-                if a.act not in {"greet","farewell","courtesy","thanks","quiet","ack","disagree"} and a.topic:
+                elif a.act in {"quiet","interrupt"}: s.quiet=True
+                if a.act=="correction":
+                    # Replace a misidentified topic, never a world fact.
+                    s.pending_topic=a.topic
+                    s.pending_turn=tick
+                if a.act not in {"greet","farewell","courtesy","thanks","quiet","interrupt","ack","disagree"} and a.topic:
                     s.fatigue=s.fatigue+1 if a.topic==s.topic else 0
                     s.topic=a.topic
                 if a.act in {"disclosure","hypothesis","opinion"} and a.topic and not a.concern:

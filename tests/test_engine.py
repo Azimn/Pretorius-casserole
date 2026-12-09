@@ -104,4 +104,17 @@ class EngineTests(unittest.TestCase):
         self.assertFalse(valid_question("Could you explain your secret zeppelin?","zeppelin"))
         self.assertEqual(annotate("My daughter is sick.").act,"concern")
         self.assertNotEqual(annotate('He said "I must go".').act,"farewell")
+    def test_floor_yield_and_topic_correction(self):
+        e=Engine()
+        try:
+            e.step("p","a","I started working on a painting.",1)
+            self.assertEqual(e.store.social("p","a").topic,"a painting")
+            self.assertIn("painting",e.store.social("p","a").pending_topic)
+            r=e.step("p","a","Wait a moment.",2)
+            self.assertEqual(r.mode,"silence")
+            self.assertIsNone(e.poll("p","a",200))
+            r=e.step("p","a","Actually, I meant sculpture.",3)
+            self.assertEqual(r.act,"correction")
+            self.assertEqual(e.store.social("p","a").pending_topic,"sculpture")
+        finally:e.close()
 if __name__=="__main__": unittest.main()

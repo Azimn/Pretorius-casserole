@@ -65,7 +65,10 @@ def topic_of(text, prior=""):
     # Preserve a narrow original noun phrase; do not infer entities from pronouns.
     t=text.strip()
     for pattern in (
-        r"(?:what (?:do you think|is your opinion) (?:of|about)|your views on|thinking about|talk about|return to|back to|subject of)\s+([^.!?;]{2,100})",
+        r"(?:what (?:do you think|is your opinion) (?:of|about)|your views on|thinking about|talk about|subject of|what do you know about)\s+([^.!?;]{2,100})",
+        r"(?:return to|back to)\s+(?:the subject of\s+)?([^.!?;]{2,100})",
+        r"^(?:i|we)\s+(?:have been |just |recently )?(?:started working on|finished working on|been working on|started|finished|bought|made|read|visited)\s+([^.!?;]{2,100})",
+        r"^(?:what is|what are|who is|where is|could you explain)\s+([^.!?;]{2,100})",
         r"^(?:suppose|imagine if|what if)\s+([^.!?;]{2,120})",
         r"^(?:my|our|a)\s+(daughter|son|brother|sister|friend|colleague|partner|mother|father)\b",
     ):
@@ -100,6 +103,10 @@ def annotate(text, prior=""):
             return result("disagree")
         if re.search(r"\b(?:return to|back to|subject of)\b",n):
             return result("return")
+        if re.fullmatch(r"(?:no[, ]+|actually[, ]+)?i meant (?:[^.!?]{1,100})[.!]?",raw,re.I):
+            return Annotation("correction",raw.split("meant",1)[-1].strip(" .!").lower(),1,False)
+        if re.fullmatch(r"(?:one moment|wait a moment|wait|hold on|just a moment)[.!]?",raw,re.I):
+            return result("interrupt")
         if re.match(r"^(?:suppose|imagine if|what if)\b",n):
             return result("hypothesis")
         if re.search(r"\b(?:what else|tell me more|how so|why is that|go on)\b",n) and prior:

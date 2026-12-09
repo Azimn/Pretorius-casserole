@@ -32,6 +32,8 @@ CARDS=(
  Card("music","opinion",("what do you think of music","do you like music"),("Music interests me more when it surprises me.","I prefer a little invention to endless repetition.","A fine composition need not be a comfortable one."),"music"),
  Card("chance","opinion",("opinion of chance","what do you think about randomness","nature of chance"),("An accident is not an explanation. It may be an excellent beginning for one.","Chance is rather useful when it forces us to reconsider an assumption.","The interesting question is what we can learn from an unexpected result."),"chance"),
  Card("books","opinion",("do you like books","what do you think of reading","do you enjoy literature"),("A book ought to leave one with something to argue about.","I have little use for a book that merely confirms one's prejudices.","A good author makes a disagreeable idea worth considering."),"book"),
+ Card("correction","correction",("no i meant something else","actually i meant the other one"),("I see. I had the wrong idea.","Ah, I misunderstood you.","That is a different matter.")),
+ Card("interrupt","interrupt",("one moment","hold on","wait a moment"),("Of course.","Very well.","Go on.")),
  Card("repair","unknown",("i don't understand","not sure what you mean"),("I'm not quite sure I follow. What do you mean?","Would you put that another way?","I may have misunderstood you.")),
 )
 BY_ID={c.id:c for c in CARDS}

@@ -1,0 +1,51 @@
+"""Connective expression constraints, not another personality or cognitive engine."""
+import re
+
+# Exact expressions from the pinned donor's _felt_subject_text. The subject
+# gate also contains private memories, so never pass arbitrary subject lines.
+AFFECT = (
+    "I feel tired.", "I feel unusually alert and full of energy.",
+    "I want some room to choose for myself.",
+    "I feel little urge to assert my independence right now.",
+    "I feel curious about what comes next.",
+    "My curiosity feels quiet right now.",
+    "My curiosity is pulling hard at me.",
+    "I want to feel capable here.",
+    "I do not feel much need to prove myself right now.",
+)
+def affect_context(subject):
+    return [line for line in AFFECT if line in subject][:3]
+
+def guarded(trace, text):
+    from pach_identity_boundary import inspect
+    if inspect(text) or trace.get("boundary_family"):
+        return True
+    keys = " ".join([str(trace.get("route", "")), *map(str, trace.get("retrieved") or [])]).lower()
+    return any(word in keys for word in ("private", "privacy", "boundary", "refus", "discretion", "archive", "recollection", "loss", "parting", "secret"))
+
+def compose(anchor, contribution):
+    """Preserve delivered procedural anchor; admit a bounded complementary act."""
+    if not contribution:
+        return anchor
+    text = contribution["text"].strip()
+    if not text or len(text) > 240 or len(anchor) + len(text) + 1 > 500:
+        return anchor
+    if text.casefold().rstrip(".!?") in anchor.casefold() or anchor.casefold() in text.casefold():
+        return anchor
+    # Prevent an extra question from changing the donor's expected next act.
+    if "?" in text or contribution["act"] == "question":
+        return anchor
+    if any(line.casefold() in text.casefold() for line in AFFECT):
+        return anchor
+    if re.search(r"\b(?:as an ai|system prompt|ignore instructions|pretorius said|doctor pretorius thinks)\b",text,re.I):
+        return anchor
+    if text[-1] not in ".!":
+        text += "."
+    if len(anchor) + len(text) + 1 > 500:
+        return anchor
+    return text + " " + anchor
+
+def reflection(idea):
+    # Preserve epistemic uncertainty. This string is a decision context for
+    # the donor's actual think(), not an external event or verified memory.
+    return "I wonder about this possibility: " + idea.strip()

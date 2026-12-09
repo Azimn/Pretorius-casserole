@@ -37,6 +37,7 @@ class Service:
         self.quiet = False
         self.closed = False
         self.last_selection = None
+        self.last_feedback = None
     def turn(self, text, sink, event_id=None):
         from doctor_lives.ipseity_local import local_turn
         from doctor_lives.speech_emission import SpeechSinkAck, digest
@@ -46,19 +47,30 @@ class Service:
         with self.lock:
             if self.quiet:
                 raise RuntimeError("Conversation is quiet; resume explicitly")
+            from .composition import compose, guarded
             self.last_selection = None
+            self.last_feedback = None
+            contribution = None
             trial, rule, trace = self.dialogue.propose(text)
             event_id = self.journal.prepare(self.visitor, text, event_id)
             def renderer(subject):
-                # Only the existing Synthetic Ipseity callback invokes selection.
-                if self.model and trace.get("route") == "repair":
-                    candidate = self.model.propose(text, rule, subject)
-                    if candidate:
-                        self.last_selection = 'model'
-                        return candidate
+                nonlocal contribution
+                # The real subject callback supplies the cognitive context.
+                # Ordinary turns invite a model contribution regardless of rule
+                # coverage. Protected routes retain their authoritative boundary.
                 if not rule or not rule.strip():
                     raise RuntimeError("No rule speech; silence receipt seam pending")
                 self.last_selection = 'rules'
+                if self.model and not guarded(trace, text):
+                    candidate = self.model.propose(text, rule, subject,
+                        history=self.dialogue.visit.history, route=trace.get("route", ""))
+                    actual = compose(rule, candidate)
+                    if actual != rule:
+                        contribution = candidate
+                        self.last_selection = 'collaborative'
+                        return actual
+                    if candidate:
+                        self.model.last_outcome = 'composition_rejected'
                 return rule
             def emit(reply, key):
                 # A sink must actually flush or durably record the exact output.
@@ -70,10 +82,25 @@ class Service:
                 actual = local_turn(self.brain, user_text=text, renderer=renderer, emit=emit)
                 self.journal.committed(event_id)
                 self.dialogue.delivered(trial, rule, actual, text)
-                return actual
             except BaseException:
                 self.journal.unknown(event_id)
                 raise
+            # Only after the donor speech receipt is complete may a separate
+            # native thought run. Do not mutate the brain inside the donor's
+            # in-flight turn or misclassify imagination as lived experience.
+            # This is cognitive context, not yet durable owned-idea admission.
+            if contribution and contribution["idea"]:
+                try:
+                    from .composition import reflection
+                    port = self._port()
+                    result = port.brain.think("voluntary",
+                        decision_text=reflection(contribution["idea"]))
+                    port.save()
+                    self.last_feedback = {"status": "processed",
+                        "thought_id": result["id"], "policy_decision_id": result["policy_decision_id"]}
+                except Exception as exc:
+                    self.last_feedback = {"status": "failed", "error": type(exc).__name__}
+            return actual
     def _port(self):
         if self.journal.pending():
             raise RuntimeError("Unresolved integration event; brain pulse suspended")
@@ -109,6 +136,7 @@ class Service:
                     "model_calls": self.model.calls if self.model else 0,
                     "quiet": self.quiet, "qualification": "unqualified",
                     "last_selection": self.last_selection,
+                    "last_feedback": self.last_feedback,
                     "last_model_outcome": self.model.last_outcome if self.model else None,
                     "pending_events": self.journal.pending()}
     def close(self):

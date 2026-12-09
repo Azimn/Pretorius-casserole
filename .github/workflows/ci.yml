@@ -47,11 +47,11 @@ jobs:
         env:
           CASSEROLE_REAL_MODEL: smollm2:135m
         run: python -m unittest discover -s tests -p "test_real_model.py" -v
-      - name: Compare actual SmolLM2 candidates with pinned rules
-        run: python evaluation/probe_135m.py --model smollm2:135m --output evidence/135m-probe.json
+      - name: Run persistent integrated visit with real SmolLM2
+        run: python evaluation/integrated_visit.py --model smollm2:135m --output evidence/integrated-visit.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: smollm2-135m-probe
-          path: evidence/135m-probe.json
+          name: smollm2-integrated-visit
+          path: evidence/integrated-visit.json
           if-no-files-found: warn

@@ -19,18 +19,14 @@ class RealModelTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as path:
             service=Service(Path(path),Path(".donors"),model=model,create=True)
             try:
-                # Find an actual repair route using the pinned donor, not a forced fake trace.
-                text=None
-                for q in ("The turquoise arithmetic of my imaginary umbrella perplexes me.","Can you elucidate the implications of differential topology?", "Zorvex flimbles thrice, does it not?", "What do you make of the phrase xylophonic quasar?"):
-                    _,_,trace=service.dialogue.propose(q)
-                    if trace.get("route")=="repair":
-                        text=q
-                        break
-                self.assertIsNotNone(text,"No actual repair route found in smoke corpus")
+                # A successful procedural route must still involve the model.
+                text="Good evening."
+                _,_,trace=service.dialogue.propose(text)
+                self.assertNotEqual(trace.get("route"),"repair")
                 delivered=[]
                 reply=service.turn(text,delivered.append)
                 self.assertEqual(delivered,[reply])
                 self.assertEqual(service.model.calls,1)
-                print(json.dumps({"model":identity,"direct_inference":True,"integrated_model_requests":service.model.calls,"reply":reply,"model_failures":service.model.failures}))
+                print(json.dumps({"model":identity,"direct_inference":True,"integrated_model_requests":service.model.calls,"reply":reply,"model_failures":service.model.failures,"selection":service.last_selection,"feedback":service.last_feedback}))
             finally:
                 service.close()

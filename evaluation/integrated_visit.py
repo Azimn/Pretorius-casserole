@@ -1,0 +1,59 @@
+"""Live sequential three-component visit; no standalone comparison arms."""
+import argparse
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from time import perf_counter
+from casserole.service import Service
+from casserole.adapters.language_ollama import Ollama
+
+INPUTS = (
+    "Good evening.", "May I sit down?",
+    "I have been thinking about the nature of chance.",
+    "Suppose the moon were made of glass. What would change?",
+    "That is an intriguing thought. What else might follow?",
+    "A friend has been distant lately. I cannot tell why.",
+    "I disagree with you, but perhaps I have misunderstood.",
+    "What is your opinion of imagination?",
+    "We have wandered rather far from the subject of chance.",
+    "I must go for now. Good evening.",
+)
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("--model",default="smollm2:135m")
+    p.add_argument("--output",type=Path,required=True)
+    a=p.parse_args()
+    identity=Ollama(a.model).identity()
+    if not identity or not identity["digest"]:
+        raise RuntimeError("Installed model required")
+    rows=[]
+    with TemporaryDirectory() as tmp:
+        root=Path(tmp)
+        service=Service(root,Path(".donors"),model=a.model,create=True)
+        try:
+            for i,text in enumerate(INPUTS):
+                if i==6:
+                    service.close()
+                    service=Service(root,Path(".donors"),model=a.model)
+                emitted=[]
+                start=perf_counter()
+                reply=service.turn(text,emitted.append)
+                if emitted != [reply]:
+                    raise RuntimeError("Receipt mismatch")
+                rows.append({"input":text,"reply":reply,"seconds":round(perf_counter()-start,3),
+                    "selection":service.last_selection,"outcome":service.model.last_outcome,
+                    "feedback":service.last_feedback,"restart":i==6})
+                print(json.dumps(rows[-1],ensure_ascii=False),flush=True)
+            history=service.journal.history(service.visitor)
+            assert history == [(r["input"],r["reply"]) for r in rows]
+        finally:
+            service.close()
+    summary={"turns":len(rows),"collaborative":sum(r["selection"]=="collaborative" for r in rows),
+             "native_feedback":sum((r["feedback"] or {}).get("status")=="processed" for r in rows)}
+    a.output.parent.mkdir(parents=True,exist_ok=True)
+    a.output.write_text(json.dumps({"model":identity,"rows":rows,"summary":summary},indent=2,ensure_ascii=False),encoding="utf-8")
+    print(json.dumps(summary),flush=True)
+    if not summary["collaborative"] or not summary["native_feedback"]:
+        raise RuntimeError("Whole-system reciprocal contribution gate not met")
+if __name__=="__main__":
+    main()

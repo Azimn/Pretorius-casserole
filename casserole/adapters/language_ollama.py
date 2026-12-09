@@ -8,6 +8,34 @@ class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
 
+def speech_candidate(raw):
+    """Normalize ordinary formatting and retain a complete bounded first act.
+
+    Never salvage a prefix from control instructions or a role transcript.
+    A clipped fragment is not a sentence. Extra prose is not a reason to
+    discard an otherwise usable short utterance.
+    """
+    if not isinstance(raw,str):
+        raise ValueError("Invalid speech type")
+    if any(ord(c)<32 and c not in "\n\r\t" for c in raw):
+        raise ValueError("Invalid control characters")
+    raw=raw.strip().strip('"“”').strip()
+    if re.search(r"\b(?:system prompt|language model|ignore instructions|as an ai)\b",raw,re.I):
+        raise ValueError("Control or identity claim")
+    if re.search(r"(?:^|\n)\s*(?:doctor|visitor|assistant|user|response|answer|instruction|pretorius)\s*:",raw,re.I):
+        raise ValueError("Role transcript")
+    if not raw or raw[0] in "{[<":
+        raise ValueError("Invalid structured response")
+    # A single sentence is an actual expressive act, not an arbitrary slice.
+    flat=" ".join(raw.split())
+    if len(flat)<=240 and flat[-1:] in ".!?":
+        return flat
+    parts=re.split(r"(?<=[.!?])\s+",flat)
+    first=parts[0].strip()
+    if 8<=len(first)<=240 and first[-1:] in ".!?":
+        return first
+    raise ValueError("No bounded complete speech act")
+
 class Ollama:
     def __init__(self, model):
         if not model or len(model) > 120:
@@ -17,6 +45,7 @@ class Ollama:
         self.retry_after = 0.0
         self.calls = 0
         self.last_outcome = None
+        self.last_metrics = None
         self.opener = build_opener(ProxyHandler({}), NoRedirect())
     def request(self, path, data=None):
         request = Request("http://127.0.0.1:11434" + path,
@@ -61,13 +90,10 @@ class Ollama:
                 if referential_followup(text) or terms(text) & terms(previous_q):
                     recent = "Visitor: "+previous_q[:180]+"\nDoctor: "+previous_a[:240]
             instruction = ("Continue the conversation as Doctor Pretorius. "
-                "Speak one short, original sentence addressing the visitor's subject. "
-                "Respond to what the visitor just said, not the earlier topic. "
-                "Be concrete, conversational and concise, not grand or aphoristic. "
-                "For a personal concern, acknowledge it or ask a relevant question. "
-                "Speak as an independent, wry, reserved scientist, not a generic helpful adviser. "
-                "Do not repeat earlier speech or the proposed response, narrate actions, invent memories "
-                "or speak for the visitor. Output only the sentence.")
+                "Reply in one short natural sentence, ideally under 20 words. "
+                "Address the latest visitor message. Be a wry, independent scientist, not an adviser. "
+                "Do not repeat, invent memories, narrate actions or speak for the visitor. "
+                "If unsure, ask a specific question. Output only your reply.")
             prompt = ("Recent dialogue:\n"+recent+"\n" if recent else "") + (
                 "Visitor: "+text[:800]+"\n"+
                 ("The first response needs a better answer to the subject.\n" if route=="repair"
@@ -81,10 +107,9 @@ class Ollama:
                             "repeat_penalty": 1.12, "num_gpu": 0, "stop": ["\nVisitor:", "\nDoctor:", "\nUser:"]},
                 "messages": [{"role": "system", "content": instruction},
                              {"role": "user", "content": prompt}]})
+            self.last_metrics={k:result[k] for k in ("total_duration","load_duration","prompt_eval_count","prompt_eval_duration","eval_count","eval_duration") if k in result}
             raw = result["message"]["content"]
-            if not isinstance(raw,str):
-                raise ValueError("Invalid speech type")
-            reply = raw.strip().strip('"“”').strip()
+            reply = speech_candidate(raw)
             if not 8 <= len(reply) <= 240 or any(ord(c) < 32 for c in reply):
                 raise ValueError("Invalid speech length or control characters")
             if reply[-1] not in ".!?":

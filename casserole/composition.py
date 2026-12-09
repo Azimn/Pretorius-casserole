@@ -26,6 +26,15 @@ def habitual(trace):
                      "yield_floor","partner_inquiry","partner_inquiry_followup",
                      "partner_inquiry_close","partner_correction","visitor_identity_probe"}
 
+def reusable_public(trace, text):
+    # Conservative public-speech eligibility; do not carry visitor personal
+    # disclosures, identity material, or repair prompts into future initiative.
+    if guarded(trace,text) or habitual(trace):
+        return False
+    if re.search(r"\b(?:my|our|friend|family|wife|husband|child|secret|private|dream|remember|memory|medical|illness|address|password)\b",text,re.I):
+        return False
+    return not trace.get("boundary_family")
+
 def guarded(trace, text):
     from pach_identity_boundary import inspect
     if inspect(text) or trace.get("boundary_family") or trace.get("route") == "social_departure":

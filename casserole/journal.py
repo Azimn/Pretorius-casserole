@@ -26,6 +26,37 @@ class Journal:
           partner TEXT PRIMARY KEY, event_id TEXT NOT NULL REFERENCES turns(event_id),
           content TEXT NOT NULL, checksum TEXT NOT NULL
         )""")
+        self.db.execute("""CREATE TABLE IF NOT EXISTS native_speech_links (
+          event_id TEXT PRIMARY KEY REFERENCES turns(event_id),
+          native_key TEXT UNIQUE NOT NULL, public_reusable INTEGER NOT NULL
+        )""")
+    def link_speech(self, event_id, native_key, reusable):
+        self.db.execute("INSERT INTO native_speech_links VALUES (?,?,?)",
+                        (event_id,native_key,int(bool(reusable))))
+    def selected_public_exchange(self, partner, brain, selected_ids):
+        # Join actual native memory identity to a committed, explicitly
+        # reusable public exchange with this same partner. No topic store,
+        # no access to private or other-partner memory, no inferred ownership.
+        for record_id in selected_ids:
+            memory=brain.store.get_memory(record_id)
+            if not memory or not memory["active"] or memory["external"] or memory["kind"]!="confirmed_written_utterance":
+                continue
+            source=memory["source"]
+            if not source.startswith("local-emission:"):
+                continue
+            native_key=source.removeprefix("local-emission:")
+            row=self.db.execute("""SELECT t.input,t.reply,t.seq FROM turns t
+                JOIN native_speech_links n ON n.event_id=t.event_id
+                WHERE n.native_key=? AND n.public_reusable=1 AND t.partner=? AND t.status='committed'
+                AND t.input!='' AND t.reply!='' AND t.seq <=
+                (SELECT COALESCE(MAX(seq),0)-2 FROM turns WHERE partner=? AND status='committed')
+                """,(native_key,partner,partner)).fetchone()
+            if not row:
+                continue
+            if memory["text"] != "I see my words appear in the conversation: “"+row[1]+"”":
+                continue
+            return {"input":row[0],"reply":row[1],"record_id":record_id}
+        return None
     def social_checkpoint(self, partner):
         import json
         row=self.db.execute("SELECT content,checksum FROM social_checkpoints WHERE partner=?",(partner,)).fetchone()

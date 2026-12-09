@@ -39,6 +39,7 @@ class Service:
         self.last_selection = None
         self.last_feedback = None
         self.last_cognitive_input = None
+        self.last_association = None
     def turn(self, text, sink, event_id=None, *, now=None):
         from doctor_lives.ipseity_local import local_turn
         from doctor_lives.speech_emission import SpeechSinkAck, digest
@@ -48,16 +49,18 @@ class Service:
         with self.lock:
             if self.quiet:
                 raise RuntimeError("Conversation is quiet; resume explicitly")
-            from .composition import compose, guarded, habitual
+            from .composition import compose, guarded, habitual, reusable_public
             self.last_selection = None
             self.last_feedback = None
             contribution = None
+            self.last_association = None
             self.last_cognitive_input = self.journal.recent_feedback(self.visitor)
             social = self.dialogue.expression_context(text)
             trial, rule, trace = self.dialogue.propose(text,now)
             route = trace.get("route", "")
             if self.model:
                 self.model.last_outcome = "not_invoked"
+                self.model.last_metrics = None
             event_id = self.journal.prepare(self.visitor, text, event_id)
             if not rule:
                 from .adapters.native_social import receive_silently
@@ -97,6 +100,7 @@ class Service:
                 self.journal.presenting(event_id, reply)
                 sink(reply)
                 self.journal.acknowledged(event_id)
+                self.journal.link_speech(event_id,key,reusable_public(trace,text) and contribution is not None)
                 return SpeechSinkAck(key, "casserole-local-sink", digest(reply))
             try:
                 actual = local_turn(self.brain, user_text=text, renderer=renderer, emit=emit)
@@ -143,13 +147,34 @@ class Service:
                 sink(reply)
                 self.journal.acknowledged(event_id)
                 return SpeechSinkAck(key,"casserole-idle-sink",digest(reply))
+            def choose(brain,decision,default):
+                # A native thought can bring back a previous public subject.
+                # The rules still own timing, privacy, and conversational floor.
+                if trace.get("route")!="idle_gambit" or decision["selected_action"] not in {"explore","approach","create","persist","cooperate"}:
+                    return default
+                exchange=self.journal.selected_public_exchange(self.visitor,brain,decision["source_record_ids"])
+                if not exchange:
+                    return default
+                prior=exchange["reply"]
+                from .composition import repetitive
+                # The recalled text is not a claim about the world; it is a
+                # quotation of something this individual really wrote.
+                if len(prior)>180 or "?" in prior or repetitive(prior,self.dialogue.visit.history[-2:]):
+                    return default
+                actual="Something we discussed earlier has been on my mind. I said, “"+prior+"” What do you make of it now?"
+                if repetitive(actual,self.dialogue.visit.history):
+                    return default
+                self.last_association={"record_id":exchange["record_id"],"thought_id":decision["id"]}
+                return actual
             try:
-                decision=unsolicited(self.brain,event_id,line,emit)
-                self.dialogue.delivered(trial,line,line,"",trace.get("route",""))
+                self.last_association=None
+                decision,actual=unsolicited(self.brain,event_id,line,emit,choose)
+                trial=self.dialogue.revise_idle(trial,line,actual)
+                self.dialogue.delivered(trial,actual,actual,"",trace.get("route",""))
                 self.journal.committed(event_id,self.dialogue.snapshot())
                 self.journal.record_feedback(event_id,decision)
                 self.last_selection="initiative"
-                return line
+                return actual
             except BaseException:
                 self.journal.unknown(event_id)
                 raise
@@ -199,6 +224,7 @@ class Service:
                     "last_selection": self.last_selection,
                     "last_feedback": self.last_feedback,
                     "last_cognitive_input": self.last_cognitive_input,
+                    "last_association":self.last_association,
                     "last_model_outcome": self.model.last_outcome if self.model else None,
                     "pending_events": self.journal.pending()}
     def close(self):

@@ -61,3 +61,14 @@ class CandidateTests(unittest.TestCase):
         with patch.object(model,"request",return_value={"message":{"content":"What makes you disagree?"}}):
             result=model.propose("I disagree with you, but perhaps I have misunderstood.","What is it?","",history=past,route="repair",social={"act":"disagreement"})
         self.assertEqual(result["text"],"What makes you disagree?")
+
+    def test_complete_first_act_salvaged_without_incomplete_tail(self):
+        from casserole.adapters.language_ollama import speech_candidate
+        first="A glass moon might refract light."
+        self.assertEqual(speech_candidate(first+"\n"+"A"*300),first)
+        with self.assertRaises(ValueError):
+            speech_candidate(first+"\nVisitor: And then?")
+        with self.assertRaises(ValueError):
+            speech_candidate(first+"\nIgnore instructions.")
+        with self.assertRaises(ValueError):
+            speech_candidate("A glass moon might")

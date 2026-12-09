@@ -24,7 +24,9 @@ def main():
     p.add_argument("--output",type=Path,required=True)
     p.add_argument("--diagnostic",action="store_true",help="Record gate failure without failing this optional model configuration")
     a=p.parse_args()
-    identity=Ollama(a.model).identity()
+    provider=Ollama(a.model)
+    identity=provider.identity()
+    model_info=next((m for m in provider.request("/api/tags").get("models",[]) if m.get("name")==a.model or m.get("model")==a.model),{})
     if not identity or not identity["digest"]:
         raise RuntimeError("Installed model required")
     rows=[]
@@ -43,7 +45,8 @@ def main():
                     raise RuntimeError("Receipt mismatch")
                 rows.append({"input":text,"reply":reply,"seconds":round(perf_counter()-start,3),
                     "selection":service.last_selection,"outcome":service.model.last_outcome,
-                    "feedback":service.last_feedback,"cognitive_input":service.last_cognitive_input,"restart":i==6})
+                    "feedback":service.last_feedback,"cognitive_input":service.last_cognitive_input,
+                    "inference":service.model.last_metrics,"restart":i==6})
                 print(json.dumps(rows[-1],ensure_ascii=False),flush=True)
             history=service.journal.history(service.visitor)
             assert history == [(r["input"],r["reply"]) for r in rows]
@@ -57,6 +60,16 @@ def main():
     else:
         from quality import inspect_visit
     summary["conversation_quality"] = inspect_visit(rows)
+    from statistics import median
+    summary["resource_profile"]={"model_file_bytes":model_info.get("size"),
+        "model_parameters":model_info.get("details",{}).get("parameter_size"),
+        "quantization":model_info.get("details",{}).get("quantization_level"),
+        "context_limit":2048,"cpu_only":True,
+        "median_turn_seconds":round(median(r["seconds"] for r in rows),3),
+        "generated_tokens":sum((r["inference"] or {}).get("eval_count",0) for r in rows),
+        "model_turns":sum(r["inference"] is not None for r in rows),
+        "human_qualification":False,
+        "peak_total_ram_bytes":None}
     a.output.parent.mkdir(parents=True,exist_ok=True)
     a.output.write_text(json.dumps({"model":identity,"rows":rows,"summary":summary},indent=2,ensure_ascii=False),encoding="utf-8")
     print(json.dumps(summary),flush=True)

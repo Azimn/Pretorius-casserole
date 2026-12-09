@@ -54,6 +54,22 @@ class Dialogue:
             return None
         self._pending_live = live
         return live.visit, event.speech, dict(event.trace)
+    def revise_idle(self, trial, original, actual):
+        # A native-selected prior public exchange replaces an UNSPOKEN
+        # gambit. Undo the proposed unrelated topic/gambit bookkeeping.
+        from pach_commons import spoken_question
+        if actual==original:
+            return trial
+        live=deepcopy(self.live)
+        live.idle_stage=1
+        live.idle_spoken=True
+        live._now=self._pending_live._now
+        live.visit.history.append(("",actual))
+        live.last_speech=actual
+        live.spoken_question=spoken_question(actual)
+        live.open_question=live.spoken_question is not None
+        self._pending_live=live
+        return live.visit
     def snapshot(self):
         # Operational dialogue projection, not a second autobiographical store.
         live=self.live

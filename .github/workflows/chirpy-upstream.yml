@@ -1,0 +1,44 @@
+name: Chirpy Cardinal upstream feasibility
+on:
+  push:
+    branches: [experiment/chirpy-upstream]
+    paths: ['.github/workflows/chirpy-upstream.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  upstream:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Obtain original Stanford source without changes
+        run: |
+          git clone https://github.com/stanfordnlp/chirpycardinal.git upstream
+          git -C upstream checkout --detach a43f0cf3cc21c406a4acd60428d53c44c15f5947
+          git -C upstream rev-parse HEAD
+          git -C upstream status --porcelain
+          df -h
+          free -h
+      - name: Check upstream published service images
+        if: always()
+        run: |
+          mkdir -p evidence
+          set +e
+          for service in questionclassifier dialogact g2p stanfordnlp corenlp gpt2ed convpara; do
+            timeout 45 docker manifest inspect "openchirpy/$service:latest" > "evidence/$service.json" 2> "evidence/$service.stderr"
+            result=$?
+            printf '%s status=%s\n' "$service" "$result" | tee -a evidence/image-status.txt
+          done
+      - name: Run original basic regex unit tests on Python 3.7
+        if: always()
+        run: |
+          mkdir -p evidence
+          set -o pipefail
+          docker run --rm --network none -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD/upstream:/src:ro" -w /src python:3.7-slim python -m unittest -v chirpy/core/regex/test_basic_regexes.py 2>&1 | tee evidence/upstream-unit-test.log
+      - name: Preserve diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chirpy-upstream-preflight
+          path: evidence
+          if-no-files-found: warn

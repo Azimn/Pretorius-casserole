@@ -1,0 +1,96 @@
+name: SBS upstream CPU dialogue baseline
+on:
+  push:
+    branches: [experiment/sbs-upstream-cpu]
+    paths: ['.github/workflows/sbs-upstream-cpu.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [sbs_personachat_dialogpt, sbs_convai2_dialogpt]
+    env:
+      SBS_MODEL: Arpita1/${{ matrix.model }}
+      HF_HUB_DISABLE_TELEMETRY: '1'
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install CPU inference dependencies
+        run: |
+          python -m pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install transformers==4.53.3 safetensors
+      - name: Run unchanged checkpoints with upstream prompt format
+        run: |
+          python -u - <<'PY'
+          import json, os, time, platform, resource, re
+          from pathlib import Path
+          import torch
+          from transformers import AutoTokenizer, AutoModelForCausalLM
+          
+          repo = os.environ["SBS_MODEL"]
+          out = Path("sbs-results")
+          out.mkdir(exist_ok=True)
+          torch.set_num_threads(2)
+          torch.manual_seed(42)
+          started = time.perf_counter()
+          tokenizer = AutoTokenizer.from_pretrained(repo)
+          model = AutoModelForCausalLM.from_pretrained(repo).eval()
+          model.config.pad_token_id = tokenizer.eos_token_id
+          cases = {
+              "generic": ("I am a librarian. I live in a small town. I have a dog named Pepper. I enjoy gardening.", [
+                  "Hello, how are you today?", "What do you do for a living?", "Do you have any pets?",
+                  "What is your dog's name?", "I prefer cats, actually.", "What do you like to do on weekends?",
+                  "I am going to plant roses tomorrow.", "What kind of books do you enjoy?",
+                  "Did I tell you what I plan to plant?", "Are you a doctor?"]),
+              "pretorius": ("I am Doctor Septimus Pretorius. I am an experimental scientist. I live in a secluded tower. I create artificial life. I enjoy dry humor and dislike conventional authority.", [
+                  "Good evening, Doctor.", "What are you working on?", "Why do you want to create life?",
+                  "That sounds rather dangerous.", "Would you abandon your work if the authorities asked?",
+                  "Do you keep a ladder in your tower?", "I brought you some tea.",
+                  "What do you think of ordinary people?", "What did I bring you earlier?", "Good night, Doctor."])
+          }
+          def emit(fp, record):
+              line = json.dumps(record, ensure_ascii=False)
+              print(line, flush=True)
+              fp.write(line+"\n")
+              fp.flush()
+          
+          with (out/"transcript.jsonl").open("w", encoding="utf-8") as fp:
+              emit(fp, {"type":"metadata","model":repo,"revision":getattr(model.config,"_commit_hash",None),
+                "parameters":sum(p.numel() for p in model.parameters()),"load_seconds":round(time.perf_counter()-started,3),
+                "torch":torch.__version__,"platform":platform.platform(),"special_tokens":tokenizer.special_tokens_map,
+                "generation":{"num_beams":3,"do_sample":False,"max_new_tokens":64,"score":1.0}})
+              for name,(persona,questions) in cases.items():
+                  history = ""
+                  answers = []
+                  for i,q in enumerate(questions,1):
+                      prompt = "<|startoftext|>Your persona: "+persona+history+"<|sp1|>User: "+q+" Score: 1.0<|sp2|>Bot:"
+                      inp = tokenizer(prompt, return_tensors="pt", add_special_tokens=False)
+                      assert inp.input_ids.shape[-1]+64 <= model.config.n_positions, "Context limit exceeded"
+                      t = time.perf_counter()
+                      with torch.inference_mode():
+                          result = model.generate(**inp, num_beams=3, do_sample=False,max_new_tokens=64,pad_token_id=tokenizer.eos_token_id)
+                      elapsed = time.perf_counter()-t
+                      raw = tokenizer.decode(result[0,inp.input_ids.shape[-1]:],skip_special_tokens=False)
+                      answer = re.split(r"<\|(?:endoftext|startoftext|sp1|sp2)\|>",raw,maxsplit=1)[0].strip()
+                      emit(fp, {"type":"turn","case":name,"turn":i,"persona":persona,"user":q,"response":answer,
+                          "raw":raw,"prompt":prompt,"seconds":round(elapsed,3),"generated_tokens":int(result.shape[-1]-inp.input_ids.shape[-1])})
+                      answers.append(answer)
+                      history += "<|sp1|>User: "+q+"<|sp2|>Bot: "+answer
+                  emit(fp, {"type":"case_summary","case":name,"turns":len(answers),"empty":sum(not a for a in answers),
+                      "exact_repeat_count":len(answers)-len(set(a.casefold().strip() for a in answers))})
+              emit(fp,{"type":"complete","peak_rss_kib":resource.getrusage(resource.RUSAGE_SELF).ru_maxrss})
+          
+          PY
+      - name: Archive raw transcripts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.model }}-transcript
+          path: sbs-results/
+          if-no-files-found: warn
